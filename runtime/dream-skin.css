@@ -2026,10 +2026,23 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
     backdrop-filter: none !important;
   }
 
-  html[data-dream-skin="active"] [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]) {
+  /* Website previews have interactive tooltip content labelled by the URL.
+     The preview stays open while the pointer moves from the link to Open. */
+  html[data-dream-skin="active"] :is(
+    [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]),
+    [data-tooltip-keyboard-navigation="true"][data-interactive="true"][data-default-side-offset]:is(
+      [aria-label^="https://" i], [aria-label^="http://" i])) {
     background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
       var(--ds-menu-override-alpha, .75)) !important;
     backdrop-filter: var(--ds-menu-override-blur, blur(24px)) !important;
+  }
+
+  html[data-dream-skin="active"]
+    [data-tooltip-keyboard-navigation="true"][data-interactive="true"][data-default-side-offset]:is(
+      [aria-label^="https://" i], [aria-label^="http://" i]) {
+    --color-text: var(--ds-text);
+    --color-text-secondary: var(--ds-muted);
+    color: var(--ds-text) !important;
   }
 
   /* Radix puts role=tooltip on an accessibility label inside the visible
@@ -2037,7 +2050,7 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
   html[data-dream-skin="active"]:has(.thread-scroll-container
     :is([data-file-reference], __DREAM_SELECTOR_MARKDOWN__ a[href]):is(:hover, :focus-visible))
     :is([data-radix-popper-content-wrapper] >
-      :is([data-clickable][data-default-side-offset], :has([role="tooltip"][id])),
+      :is([data-default-side-offset], :has([role="tooltip"][id])):not([data-interactive="true"]),
       [popover][role="tooltip"][data-anchor-positioning]) {
     background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
       max(.85, var(--ds-menu-override-alpha, .75))) !important;
