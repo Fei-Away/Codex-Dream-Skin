@@ -2026,11 +2026,12 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
     backdrop-filter: none !important;
   }
 
-  /* Website previews have interactive tooltip content labelled by the URL.
-     The preview stays open while the pointer moves from the link to Open. */
+  /* Radix moves the website URL label into a hidden accessibility node.
+     Use the visible card and its native toolbar to identify the surface. */
   html[data-dream-skin="active"] :is(
     [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]),
-    [data-tooltip-keyboard-navigation="true"][data-interactive="true"][data-default-side-offset]:is(
+    [data-tooltip-keyboard-navigation="true"][data-interactive="true"]:is(
+      :has(> .w-90.rounded-xl > .h-toolbar),
       [aria-label^="https://" i], [aria-label^="http://" i])) {
     background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
       var(--ds-menu-override-alpha, .75)) !important;
@@ -2038,7 +2039,8 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
   }
 
   html[data-dream-skin="active"]
-    [data-tooltip-keyboard-navigation="true"][data-interactive="true"][data-default-side-offset]:is(
+    [data-tooltip-keyboard-navigation="true"][data-interactive="true"]:is(
+      :has(> .w-90.rounded-xl > .h-toolbar),
       [aria-label^="https://" i], [aria-label^="http://" i]) {
     --color-text: var(--ds-text);
     --color-text-secondary: var(--ds-muted);
