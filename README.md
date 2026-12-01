@@ -186,7 +186,7 @@ Open **Appearance** to edit the wallpaper tint, palette, input caret color, glas
 
 With wallpaper tint and input blur active, the conversation input box shows a blurred patch of the wallpaper and covers the text scrolling underneath it.
 
-Global search (**⌘K / Ctrl+K**) and conversation link tooltips use the **Menu color**, **Menu transparency**, and **Menu blur** settings under **Appearance**. Their defaults are 25% transparency and 24 px blur.
+Global search (**⌘K / Ctrl+K**) and conversation link tooltips use the **Menu color**, **Menu transparency**, and **Menu blur** settings under **Appearance**. Search defaults to 25% transparency and 24 px blur. Link tooltips cap transparency at 15% so the path or URL stays legible over conversation text.
 
 **View changes** is transparent like **Undo**. **Retry** on the unavailable-chat screen uses a high-contrast fill and text for the current light or dark appearance.
 

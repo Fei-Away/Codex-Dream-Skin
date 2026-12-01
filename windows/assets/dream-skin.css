@@ -2026,24 +2026,24 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
     backdrop-filter: none !important;
   }
 
-  /* Link hints can be portaled away from their Markdown trigger. Radix puts
-     role=tooltip on a hidden label, so paint the outer tooltip content. */
-  html[data-dream-skin="active"]:has(.thread-scroll-container
-    :is([data-file-reference], [class*="_markdown"] a[href]):is(:hover, :focus-visible))
-    :is([data-radix-popper-content-wrapper] > [data-clickable][data-default-side-offset],
-      [popover][role="tooltip"][data-anchor-positioning]) {
-    --tooltip-text-color: var(--ds-text);
-    color: var(--ds-text) !important;
-  }
-
-  html[data-dream-skin="active"] [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]),
-  html[data-dream-skin="active"]:has(.thread-scroll-container
-    :is([data-file-reference], [class*="_markdown"] a[href]):is(:hover, :focus-visible))
-    :is([data-radix-popper-content-wrapper] > [data-clickable][data-default-side-offset],
-      [popover][role="tooltip"][data-anchor-positioning]) {
+  html[data-dream-skin="active"] [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]) {
     background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
       var(--ds-menu-override-alpha, .75)) !important;
     backdrop-filter: var(--ds-menu-override-blur, blur(24px)) !important;
+  }
+
+  /* Radix puts role=tooltip on an accessibility label inside the visible
+     surface. Keep short path text readable even if the backdrop fails to blur. */
+  html[data-dream-skin="active"]:has(.thread-scroll-container
+    :is([data-file-reference], [class*="_markdown"] a[href]):is(:hover, :focus-visible))
+    :is([data-radix-popper-content-wrapper] >
+      :is([data-clickable][data-default-side-offset], :has([role="tooltip"][id])),
+      [popover][role="tooltip"][data-anchor-positioning]) {
+    background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
+      max(.85, var(--ds-menu-override-alpha, .75))) !important;
+    backdrop-filter: var(--ds-menu-override-blur, blur(24px)) !important;
+    --tooltip-text-color: var(--ds-text);
+    color: var(--ds-text) !important;
   }
 
   /* At full transparency clear the native card and its sheen. Check idle
