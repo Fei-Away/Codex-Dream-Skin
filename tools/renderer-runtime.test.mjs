@@ -36,7 +36,8 @@ function classList(initial) {
 function makeFixture({
   nativeAppearance = "dark", settings = false, settingsPanel = false, adopted = true,
   generic = false, genericComposer = true, genericHome = false, genericSearch = false,
-  modernMessages = false, modernComposerLayout = false, cachedPages = false,
+  modernMessages = false, semanticMessageBubble = false, modernComposerLayout = false,
+  unifiedTitlebar = false, cachedPages = false,
   pathname = "/index.html", initialRoute = "",
 } = {}) {
   const attrs = new Map();
@@ -167,7 +168,8 @@ function makeFixture({
   } else if (!settings && !settingsPanel) {
     partFixtures.sidebar = makeDomNode("sidebar", body);
     partFixtures.main = makeDomNode("main", body);
-    partFixtures.header = makeDomNode("header", body);
+    const headerAttrs = unifiedTitlebar ? [["data-app-shell-titlebar", "true"]] : [["class", "app-header-tint"]];
+    partFixtures.header = makeDomNode("header", body, new Map(headerAttrs));
     partFixtures.home = makeDomNode("home", partFixtures.main);
     partFixtures.homeHero = makeDomNode("home-hero", partFixtures.home);
     partFixtures.homeIcon = makeDomNode("home-icon", partFixtures.homeHero);
@@ -182,6 +184,12 @@ function makeFixture({
       "user-message-bubble", partFixtures.userMessage, new Map(),
       ['[class*="max-w-"][class*="rounded-2xl"][class*="text-start"]'],
     );
+    if (semanticMessageBubble) {
+      partFixtures.semanticMessageBubble = makeDomNode(
+        "semantic-message-bubble", partFixtures.userMessage,
+        new Map([["data-user-message-bubble", "true"]]), ["[data-user-message-bubble]"],
+      );
+    }
     partFixtures.assistantMessage = makeDomNode(
       "assistant-message", partFixtures.thread,
       new Map([["data-local-conversation-final-assistant", "true"]]),
@@ -190,7 +198,8 @@ function makeFixture({
     partFixtures.composerToolbar = makeDomNode("composer-toolbar", partFixtures.composer);
     register("aside.app-shell-left-panel", partFixtures.sidebar);
     register("main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])", partFixtures.main);
-    register("header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*=\"_Header_\"])", partFixtures.header);
+    const headerSelector = 'header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*="_Header_"], [data-app-shell-titlebar="true"])';
+    register(headerSelector, partFixtures.header);
     register('[data-testid="home-icon"]', partFixtures.homeIcon);
     register('[data-feature="game-source"]', partFixtures.homeHero);
     register('[role="main"]:has([data-testid="home-icon"])', partFixtures.home);
@@ -463,7 +472,7 @@ export async function runRendererRuntimeTest(assetRoot) {
   // canonical CSS therefore gates on the :has()-free home-route-css alias.
   assert.match(css, /main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\):has\(\[role="main"\]\)/);
   assert.match(css, /main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\):not\(:has\(\[role="main"\]\)\)/);
-  assert.match(css, /header:is\(\.app-header-tint, \[data-app-shell-header-edge-scroll\], \[class\*=\"_Header_\"\]\)/);
+  assert.match(css, /header:is\(\.app-header-tint, \[data-app-shell-header-edge-scroll\], \[class\*=\"_Header_\"\], \[data-app-shell-titlebar="true"\]\)/);
   // Codex 26.924 tags the route wrapper with the same attribute, so the bare
   // form would hide the thread and composer with the fade (#415).
   assert.match(css, /:is\(\.app-shell-main-content-top-fade, \[data-app-shell-main-content-top-fade\]:not\(:has\(\*\)\), \[class\*=\"_MainContentTopFade_\"\]\)/);
@@ -595,9 +604,13 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.match(css, /background-image:\s*var\(--ds-task-full-veil\),\s*var\(--dream-skin-art\)/);
   assert.match(
     css,
-    /(?:__DREAM_SELECTOR_COMPOSER_CHROME__|:is\(\.composer-surface-chrome,[^)]*\)|\.composer-surface-chrome)\s*\{[^}]*background:\s*rgb\(var\(--ds-panel-rgb\) \/ var\(--ds-upload-panel-alpha, \.94\)\)/,
-    "Composer background must honor uploaded alpha with the historical 94% fallback",
+    /(?:__DREAM_SELECTOR_COMPOSER_CHROME__|:is\(\.composer-surface-chrome,[^)]*\)|\.composer-surface-chrome)\s*\{[^}]*background:\s*var\(--ds-composer-surface\)/,
+    "Composer background must use its independent surface transparency",
   );
+  assert.match(css, /\[data-ds-part="composer"\]:focus-within\s*\{[^}]*--ds-composer-alpha:\s*var\(--ds-composer-focused-alpha/,
+    "Focused composer must use its selected-state transparency");
+  assert.match(css, /\[data-ds-part="message"\]\s*\{[^}]*background:\s*var\(--ds-message-surface\)\s*!important/,
+    "Message cards must use their own background transparency");
   assert.match(
     css,
     /data-composer-utility-bar-variant="home"\][\s\S]{0,180}> \[class\*="_ComposerLayoutBody_"\][\s\S]{0,220}background:\s*transparent\s*!important;[\s\S]{0,180}backdrop-filter:\s*none\s*!important;/,
@@ -635,8 +648,8 @@ export async function runRendererRuntimeTest(assetRoot) {
   );
   assert.match(
     css,
-    /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
-    "Streaming reasoning needs a readable single themed surface.",
+    /\[data-response-annotation-conversation\]\[data-response-annotation-target\]\s*\{[^}]*background:\s*\n?\s*linear-gradient/,
+    "Annotatable responses must keep their readable surface without a structural backdrop filter.",
   );
   assert.match(
     css,
@@ -645,9 +658,58 @@ export async function runRendererRuntimeTest(assetRoot) {
   );
   assert.match(
     css,
-    /\[data-local-conversation-item-target-ids\][\s\S]{0,900}backdrop-filter:\s*blur\(18px\)/,
-    "Expanded command details need a readable themed surface.",
+    /\[data-local-conversation-item-target-ids\]\s*\{[^}]*padding:\s*10px 12px\s*!important;[^}]*background:/,
+    "Target-addressable entries must keep their original padding and readable surface.",
   );
+  const threadFilterGuard = css.match(/@layer dreamskin-thread-filters\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(threadFilterGuard, "Conversation filters need an explicit cascade guard");
+  const guardSelectors = threadFilterGuard.slice(0, threadFilterGuard.indexOf("{")).split(",");
+  assert.equal(guardSelectors.length, 6, "Guard only the two tested owners and their pseudo-elements");
+  const expectedGuardSelectors = [
+    "[data-response-annotation-conversation][data-response-annotation-target]",
+    "[data-local-conversation-item-target-ids]",
+  ].flatMap((owner) => ["", "::before", "::after"].map((suffix) =>
+    `html[data-dream-skin="active"] .thread-scroll-container ${owner}${suffix}`));
+  assert.deepEqual(guardSelectors.map((selector) => selector.replace(/\s+/g, " ").trim()).sort(),
+    expectedGuardSelectors.sort(), "Every tested owner and pseudo-element must appear exactly once");
+  for (const selector of guardSelectors) {
+    assert.match(selector, /html\[data-dream-skin="active"\]\s+\.thread-scroll-container\s+\[(?:data-local-conversation-item-target-ids|data-response-annotation-conversation)/);
+    assert.match(selector.trim(), /\](?:::(?:before|after))?$/,
+      "The guard must not disable arbitrary descendants or other regions");
+  }
+  const guardedDeclarations = threadFilterGuard.slice(threadFilterGuard.indexOf("{") + 1, threadFilterGuard.lastIndexOf("}"));
+  assert.match(guardedDeclarations, /backdrop-filter:\s*none\s*!important;/);
+  assert.match(guardedDeclarations, /-webkit-backdrop-filter:\s*none\s*!important;/);
+  assert.equal(guardedDeclarations.split(";").filter((part) => part.trim()).length, 2,
+    "The structural guard must not change layout, opacity, backgrounds or text");
+  assert.match(css, /@layer dreamskin-thread-filters, dreamskin-accessibility, dreamskin-community;/,
+    "Important owner-filter overrides must precede the community theme layer");
+  for (const owner of [
+    "[data-response-annotation-conversation][data-response-annotation-target]",
+    "[data-local-conversation-item-target-ids]",
+  ]) {
+    const escapedOwner = owner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rules = [...css.matchAll(new RegExp(`${escapedOwner}\\s*\\{([^}]+)\\}`, "g"))];
+    assert.ok(rules.length, "Structural owner styles must remain present");
+    for (const rule of rules) {
+      for (const declaration of rule[1].matchAll(/(?:-webkit-)?backdrop-filter:\s*([^;]+);/g)) {
+        assert.match(declaration[1], /^none(?:\s*!important)?$/,
+          "Structural owners must not regain even a zero-radius filter");
+      }
+    }
+  }
+  assert.match(css, /backdrop-filter:\s*blur\(24px\)\s*!important;/,
+    "Unrelated overlay filters must remain available");
+  assert.match(css, /\[data-dream-appearance~="composer-blur"\][^{]*\{\s*backdrop-filter:\s*none\s*!important;/,
+    "An explicit composer setting must disable the filter on the element and utility cap");
+  assert.match(css, /\[data-dream-appearance~="composer-frost"\]\s+\[data-ds-part="composer"\]::before\s*\{[^}]*pointer-events:\s*none;[^}]*backdrop-filter:\s*var\(--ds-composer-override-blur\) saturate\(1\.30\) brightness\(1\.04\) contrast\(1\.01\)\s*!important;/,
+    "Positive composer frost belongs on one decoration so fixed controls retain their native anchors");
+  const threadFrost = [...css.matchAll(/\[data-dream-appearance~="wallpaper"\]\[data-dream-appearance~="composer-frost"\]:not\(\[data-dream-task-mode="off"\]\)\s+\[data-codex-composer-root\]\[data-composer-placement="thread"\] \[data-ds-part="composer"\](::before)?\s*\{([^}]+)\}/g)];
+  assert.equal(threadFrost.length, 2);
+  assert.match(threadFrost.find((rule) => !rule[1])[2], /var\(--ds-composer-alpha, 1\)[\s\S]+var\(--dream-skin-art\)[\s\S]+background-attachment: fixed/,
+    "The positive thread composer must use the same fixed wallpaper and keep its independent tint");
+  assert.match(threadFrost.find((rule) => rule[1])[2], /clip-path: border-box;\s*filter: var\(--ds-composer-override-blur\)[^;]+;\s*backdrop-filter: none !important;/,
+    "Only the clipped wallpaper decoration should be filtered when transcript text can scroll behind the composer");
   assert.match(
     css,
     /button\[class~="bg-primary-solid"\][\s\S]{0,520}color:\s*var\(--ds-on-accent\)\s*!important/,
@@ -673,6 +735,28 @@ export async function runRendererRuntimeTest(assetRoot) {
     /:not\(:has\(main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\)\)\)[\s\S]{0,120}\[data-ds-part="composer"\]/,
     "Core CSS must style the validated generic composer.",
   );
+  const nativeBackdropRules = [...css.matchAll(/([^{}]*\.macos-window-backdrop[^{}]*)\{([^{}]*)\}/g)];
+  assert.equal(nativeBackdropRules.length, 1);
+  assert.equal(nativeBackdropRules[0][1].trim().split("\n").at(-1),
+    'html[data-dream-skin="active"][data-codex-os="darwin"] body > .macos-window-backdrop[inert]');
+  assert.equal(nativeBackdropRules[0][2].trim(),
+    "background-color: var(--ds-native-window-backdrop-color, var(--app-color-background-surface-under)) !important;");
+  const wallpaperRules = [...css.matchAll(/([^{}]+)\{([^{}]*background-attachment: fixed !important;[^{}]*)\}/g)];
+  assert.equal(wallpaperRules.length, 4);
+  for (const [, selector, declarations] of wallpaperRules) {
+    assert.match(selector.trim(), /\bbody(?::has\(.+\))?$/);
+    assert.match(declarations, /background-image: var\(--dream-skin-art\) !important;/);
+    assert.match(declarations, /--ds-native-window-backdrop-color: transparent;/);
+  }
+  const overlayWallpaper = [...css.matchAll(/([^{}]+)\{([^{}]*background-attachment: fixed, fixed !important;[^{}]*)\}/g)];
+  assert.equal(overlayWallpaper.length, 1);
+  assert.match(overlayWallpaper[0][1], /data-dream-appearance~="wallpaper".*data-dream-task-mode="off"/);
+  assert.match(overlayWallpaper[0][2],
+    /background-image: linear-gradient\(var\(--ds-wallpaper-overlay\), var\(--ds-wallpaper-overlay\)\), var\(--dream-skin-art\) !important;/);
+  assert.match(overlayWallpaper[0][2], /--ds-native-window-backdrop-color: transparent;/);
+  assert.equal((css.match(/--ds-native-window-backdrop-color: transparent;/g) ?? []).length,
+    wallpaperRules.length + overlayWallpaper.length, "Only full-window wallpaper routes may clear the native backdrop");
+
   // Every home/project selector must stay behind the root skin gate.  A
   // marker-class-to-:has() conversion must never leave native layout rules
   // active after pause/restore.
@@ -690,11 +774,23 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(home.document.adoptedStyleSheets.length, 1);
   assert.equal(state.scope.baseState, "home");
   assert.equal(state.scope.level, "L1");
+
+  const unifiedTitlebar = makeFixture({ unifiedTitlebar: true });
+  vm.runInNewContext(unifiedTitlebar.payloadFor(), unifiedTitlebar.context);
+  const unifiedScope = unifiedTitlebar.window.__CODEX_DREAM_SKIN_STATE__.scope;
+  assert.equal(unifiedScope.level, "L1");
+  assert.equal(unifiedScope.missingL1.length, 0);
+  assert.equal(unifiedTitlebar.partFixtures.header.getAttribute("data-ds-part"), "header");
   assert.equal(home.rootStyle.values.get("--dream-skin-brand-subtitle"), '"CODEX DREAM SKIN"');
   assert.equal(home.rootStyle.values.get("--dream-skin-status"), '"DREAM SKIN ONLINE"');
   assert.equal(home.rootStyle.values.get("--ds-theme-surface-radius"), "12px");
   assert.equal(home.rootStyle.values.get("--ds-theme-surface-opacity"), "1");
   assert.equal(home.rootStyle.values.get("--ds-theme-surface-blur"), "0px");
+  assert.equal(home.rootStyle.values.get("--ds-composer-alpha"), "0.63");
+  assert.equal(home.rootStyle.values.get("--ds-composer-focused-alpha"), "0.63");
+  assert.equal(home.rootStyle.values.get("--ds-sidebar-alpha"), "0.63");
+  assert.equal(home.rootStyle.values.get("--ds-message-alpha"), "0.63");
+  assert.equal(home.rootStyle.values.get("--ds-message-focused-alpha"), "0.63");
   const publicDefaults = {
     "--ds-theme-font-family": "system",
     "--ds-theme-font-scale": "1",
@@ -860,6 +956,12 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(modernMessages.partFixtures.assistantMessage.getAttribute("data-ds-part"), "message",
     "Codex 26.727 assistant message containers must expose the public message part.");
 
+  const semanticMessages = makeFixture({ modernMessages: true, semanticMessageBubble: true });
+  vm.runInNewContext(semanticMessages.payloadFor(), semanticMessages.context);
+  assert.equal(semanticMessages.partFixtures.semanticMessageBubble.getAttribute("data-ds-part"), "message");
+  assert.equal(semanticMessages.partFixtures.userMessageBubble.getAttribute("data-ds-part"), null,
+    "The semantic bubble boundary must win even when an earlier node matches the legacy classes");
+
   const generic = makeFixture({ nativeAppearance: "dark", generic: true });
   vm.runInNewContext(generic.payloadFor(), generic.context);
   assert.equal(generic.partFixtures.sidebar.getAttribute("data-ds-part"), "sidebar");
@@ -972,9 +1074,9 @@ export async function runRendererRuntimeTest(assetRoot) {
   };
   for (const [variable, colorKey] of Object.entries(publicColorVariables)) {
     const backgroundValues = {
-      background: `rgb(170 187 204 / ${221 / 255})`,
-      panel: `rgb(170 187 204 / ${221 / 255})`,
-      panelAlt: `rgb(17 34 51 / ${68 / 255})`,
+      background: "rgb(170 187 204 / 0.63)",
+      panel: "rgb(170 187 204 / 0.63)",
+      panelAlt: "rgb(17 34 51 / 0.63)",
     };
     assert.equal(explicitLight.rootStyle.values.get(variable), backgroundValues[colorKey] ?? explicitColors[colorKey],
       `${variable} must expose resolved background alpha and unchanged foreground colors`);
@@ -1024,7 +1126,7 @@ export async function runRendererRuntimeTest(assetRoot) {
 
   for (const { nativeAppearance, panel, expectedInk } of [
     { nativeAppearance: "light", panel: "#0000", expectedInk: "rgb(255 255 255)" },
-    { nativeAppearance: "dark", panel: "#fff0", expectedInk: "rgb(255 255 255)" },
+    { nativeAppearance: "dark", panel: "#fff0", expectedInk: "rgb(0 0 0)" },
   ]) {
     const transparentSurfaces = makeFixture({ nativeAppearance });
     vm.runInNewContext(transparentSurfaces.payloadFor({
@@ -1082,41 +1184,219 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(currentSettings.document.adoptedStyleSheets.length, 1);
 
   const alphaNames = ["--ds-upload-panel-alpha", "--ds-upload-bg-alpha", "--ds-upload-panel-alt-alpha"];
-  for (const [panel, expected] of [["#1e1e1e55", 85 / 255], ["#1230", 0], ["#123f", 1],
-    ["rgba(30, 30, 30, 0)", 0], ["rgba(30, 30, 30, 1)", 1], ["rgba(30, 30, 30, .4)", 0.4]]) {
+  const surfaceAlpha = makeFixture();
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    userTransparency: 80,
+    surfaceTransparency: { composer: 55, sidebar: 25, message: 40 },
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-upload-panel-alpha"), "0.2");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-alpha"), "0.45");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-sidebar-alpha"), "0.75");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-alpha"), "0.6");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-focused-alpha"), "0.45");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-focused-alpha"), "0.6");
+  assert.equal(surfaceAlpha.attrs.has("data-dream-appearance"), false);
+
+  const customAppearance = makeFixture({ nativeAppearance: "light" });
+  const customTheme = {
+    appearance: "light",
+    colors: { text: "#242424", muted: "#646464" },
+    userSurfaceTransparency: { composer: 80, composerFocused: 50 },
+    userAppearanceOverrides: {
+      overlayColor: "#101820", textColor: "#eeeeee", mutedColor: "#b8b8b8",
+      composerColor: "#222244", menuColor: "#442222", composerBlur: 0, menuBlur: 8, caretColor: "#96ff00",
+    },
+  };
+  vm.runInNewContext(customAppearance.payloadFor(customTheme), customAppearance.context);
+  assert.match(customAppearance.attrs.get("data-dream-appearance"), /wallpaper.*composer-color.*composer-blur.*menu-color.*menu-blur.*text.*muted/);
+  const customStyles = customAppearance.rootStyle.values;
+  assert.equal(customStyles.get("--ds-wallpaper-overlay"), "rgb(16 24 32 / 0.35)");
+  assert.equal(customStyles.get("--ds-wallpaper-sidebar-alpha"), undefined,
+    "Default sidebar paint must not stack a second tint over the wallpaper");
+  assert.equal(customStyles.get("--ds-text"), "#eeeeee");
+  assert.equal(customStyles.get("--ds-muted"), "#b8b8b8");
+  assert.equal(customStyles.get("--ds-caret-color"), "#96ff00");
+  assert.match(customAppearance.attrs.get("data-dream-appearance"), /\bcaret\b/);
+  assert.equal(customStyles.get("--ds-base-text"), "#242424");
+  assert.equal(customStyles.get("--ds-base-muted"), "#646464");
+  assert.equal(customStyles.get("--ds-composer-override-color"), "34 34 68");
+  assert.equal(customStyles.get("--ds-menu-override-color"), "68 34 34");
+  assert.equal(customStyles.get("--ds-composer-override-blur"), "none");
+  assert.doesNotMatch(customAppearance.attrs.get("data-dream-appearance"), /\bcomposer-frost\b/,
+    "An explicit zero disables glass without creating a blur decoration");
+  assert.equal(customStyles.get("--ds-menu-override-blur"), "blur(8px)");
+  assert.equal(customStyles.get("--ds-composer-alpha"), "0.2");
+  assert.equal(customStyles.get("--ds-composer-focused-alpha"), "0.5");
+  vm.runInNewContext(customAppearance.payloadFor({
+    ...customTheme,
+    userAppearanceOverrides: { overlayColor: "#101820", overlayOpacity: 0, textColor: "red", composerBlur: 61 },
+  }), customAppearance.context);
+  assert.equal(customAppearance.attrs.has("data-dream-appearance"), false,
+    "Zero opacity and invalid overrides must restore the theme palette and structural paint");
+  assert.equal(customStyles.get("--ds-wallpaper-overlay"), undefined);
+  assert.equal(customStyles.get("--ds-composer-override-blur"), undefined);
+  assert.equal(customStyles.get("--ds-caret-color"), undefined);
+  assert.equal(customStyles.get("--ds-text"), "#242424");
+
+  const presetAppearance = makeFixture({ nativeAppearance: "light" });
+  const presetStyles = presetAppearance.rootStyle.values;
+  const presetTheme = {
+    ...customTheme,
+    transparencyEnabled: false,
+    userSurfaceTransparency: { sidebar: 15, composer: 90, message: 25 },
+  };
+  const catalog = JSON.parse(await fs.readFile(new URL("../runtime/appearance-presets.json", import.meta.url), "utf8"));
+  const rgbChannels = (color) => color.slice(1).match(/../g).map((channel) => Number.parseInt(channel, 16));
+  const appearanceStyleEntries = () => [...presetStyles].filter(([name]) => name !== "--dream-skin-art");
+  for (const [id, entry] of Object.entries(catalog)) {
+    const { appearanceOverrides: values, surfaceTransparency: surfaces, transparency } = entry;
+    vm.runInNewContext(presetAppearance.payloadFor({ ...presetTheme, userAppearancePreset: id }), presetAppearance.context);
+    assert.equal(presetAppearance.attrs.get("data-dream-shell"), values.shell);
+    assert.match(presetAppearance.attrs.get("data-dream-appearance"), /\bmessage-clear\b.*\bmessage-focused-clear\b/);
+    assert.match(presetAppearance.attrs.get("data-dream-appearance"), /\bcomposer-frost\b/);
+    assert.equal(presetStyles.get("--ds-wallpaper-overlay"), `rgb(${rgbChannels(values.overlayColor).join(" ")} / ${values.overlayOpacity / 100})`);
+    assert.equal(presetStyles.get("--ds-green"), values.accentColor);
+    assert.equal(presetStyles.get("--ds-text"), values.textColor);
+    assert.equal(presetStyles.get("--ds-menu-override-color"), rgbChannels(values.menuColor).join(" "));
+    assert.equal(presetStyles.get("--ds-composer-override-color"), rgbChannels(values.composerColor).join(" "));
+    assert.equal(presetStyles.get("--ds-composer-override-blur"), `blur(${values.composerBlur}px)`);
+    assert.equal(presetStyles.get("--ds-menu-override-blur"), `blur(${values.menuBlur}px)`);
+    assert.equal(presetStyles.get("--ds-line"), `rgba(180, 180, 180, ${values.borderOpacity / 100})`);
+    const legacyStyles = appearanceStyleEntries();
+    vm.runInNewContext(presetAppearance.payloadFor({
+      ...customTheme,
+      userAppearancePreset: id,
+      userAppearancePresetEditable: true,
+      userAppearanceOverrides: values,
+      userTransparency: transparency,
+      userSurfaceTransparency: surfaces,
+    }), presetAppearance.context);
+    assert.deepEqual(appearanceStyleEntries(), legacyStyles, `${id} must paint identically after materialization`);
+  }
+  vm.runInNewContext(presetAppearance.payloadFor({
+    ...customTheme,
+    userAppearancePreset: "heavy-frost",
+    userAppearancePresetEditable: true,
+    userAppearanceOverrides: { accentColor: "#b388ff", menuTransparency: 100, menuBlur: 60, borderOpacity: 0 },
+    userSurfaceTransparency: { composer: 84, message: 100, messageFocused: 21 },
+  }), presetAppearance.context);
+  assert.equal(presetAppearance.attrs.get("data-dream-shell"), "light");
+  assert.match(presetAppearance.attrs.get("data-dream-appearance"), /\bmessage-clear\b/);
+  assert.doesNotMatch(presetAppearance.attrs.get("data-dream-appearance"), /\bmessage-focused-clear\b/);
+  assert.equal(presetStyles.has("--ds-wallpaper-overlay"), false, "A reset field must not fall back to the selected preset");
+  assert.equal(presetStyles.has("--ds-menu-override-color"), false, "Menu alpha can be changed without a color override");
+  assert.equal(presetStyles.get("--ds-composer-alpha"), "0.16");
+  assert.equal(presetStyles.get("--ds-message-focused-alpha"), "0.79");
+  assert.equal(presetStyles.get("--ds-menu-override-alpha"), "0");
+  assert.equal(presetStyles.get("--ds-menu-override-blur"), "blur(60px)");
+  assert.equal(presetStyles.get("--ds-line"), "rgba(180, 180, 180, 0)");
+  vm.runInNewContext(presetAppearance.payloadFor({ ...customTheme, userAppearancePreset: "constructor" }), presetAppearance.context);
+  assert.equal(presetAppearance.attrs.get("data-dream-shell"), "light");
+  assert.equal(presetStyles.has("--ds-menu-override-alpha"), false);
+  assert.equal(presetStyles.get("--ds-wallpaper-overlay"), "rgb(16 24 32 / 0.35)");
+  assert.equal(presetStyles.get("--ds-composer-alpha"), "0.2");
+  assert.equal(presetStyles.get("--ds-text"), "#eeeeee");
+
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    surfaceTransparency: { composer: 55, composerFocused: 20, message: 40, messageFocused: 75 },
+    followTheme: true,
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-upload-panel-alpha"), "0.63");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-focused-alpha"), "0.8");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-focused-alpha"), "0.25");
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    surfaceTransparency: { composer: 55, message: 40 },
+    userSurfaceTransparency: { composer: 90, message: 95 },
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-alpha"), "0.1");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-alpha"), "0.05");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-focused-alpha"), "0.45",
+    "Selected input follows theme independently of the unselected override");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-focused-alpha"), "0.6",
+    "Selected message follows theme independently of the unselected override");
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    userTransparency: 80,
+    surfaceTransparency: { composer: 55, sidebar: 25, message: 40 },
+    userSurfaceTransparency: { sidebar: 5, message: 100, composerFocused: 70, messageFocused: 15 },
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-alpha"), "0.45");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-sidebar-alpha"), "0.95");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-alpha"), "0");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-focused-alpha"), "0.3");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-focused-alpha"), "0.85");
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    userTransparency: 80,
+    surfaceTransparency: { composer: 55, sidebar: 25, message: 40 },
+    userSurfaceTransparency: { sidebar: 5, message: 100 },
+    followTheme: true,
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-user-surface-alpha"), "0.63");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-sidebar-alpha"), "0.75");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-alpha"), "0.6");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-composer-focused-alpha"), "0.45");
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-message-focused-alpha"), "0.6");
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    userTransparency: 80,
+    surfaceTransparency: { composer: 55, sidebar: 25, message: 40 },
+    userSurfaceTransparency: { sidebar: 5, message: 100 },
+    followTheme: true,
+    transparencyEnabled: false,
+  }), surfaceAlpha.context);
+  for (const name of [...alphaNames, "--ds-composer-alpha", "--ds-sidebar-alpha", "--ds-message-alpha",
+    "--ds-composer-focused-alpha", "--ds-message-focused-alpha"]) {
+    assert.equal(surfaceAlpha.rootStyle.values.get(name), "1", `${name} must be opaque when disabled`);
+  }
+  vm.runInNewContext(surfaceAlpha.payloadFor({
+    userTransparency: 80,
+    surfaceTransparency: { composer: 55, sidebar: 25, message: 40 },
+    userSurfaceTransparency: { sidebar: 5, message: 100 },
+  }), surfaceAlpha.context);
+  assert.equal(surfaceAlpha.rootStyle.values.get("--ds-sidebar-alpha"), "0.95",
+    "Disabling and re-enabling must preserve the user override");
+  vm.runInNewContext(surfaceAlpha.payloadFor({ userTransparency: 80 }), surfaceAlpha.context);
+  for (const name of ["--ds-composer-alpha", "--ds-sidebar-alpha", "--ds-message-alpha",
+    "--ds-composer-focused-alpha", "--ds-message-focused-alpha"]) {
+    assert.equal(surfaceAlpha.rootStyle.values.get(name), "0.63", `${name} defaults to 37% transparency`);
+  }
+  for (const panel of ["#1e1e1e55", "#1230", "#123f",
+    "rgba(30, 30, 30, 0)", "rgba(30, 30, 30, 1)", "rgba(30, 30, 30, .4)"]) {
     const uploaded = makeFixture();
     vm.runInNewContext(uploaded.payloadFor({ colorMode: "explicit", colors: { panel } }), uploaded.context);
     assert.equal(uploaded.attrs.get("data-dream-upload-alpha"), "true");
-    for (const name of alphaNames) assert.equal(Number(uploaded.rootStyle.values.get(name)), expected, name);
+    for (const name of alphaNames) assert.equal(uploaded.rootStyle.values.get(name), "0.63", name);
     assert.equal(uploaded.rootStyle.values.get("--ds-theme-surface-opacity"), "1",
       "Background alpha must not change public element opacity");
     vm.runInNewContext(uploaded.payloadFor({ colors: { panel: "#1e1e1e" } }), uploaded.context);
     assert.equal(uploaded.attrs.get("data-dream-upload-alpha"), "true");
-    for (const name of alphaNames) assert.equal(uploaded.rootStyle.values.get(name), "0.7",
-      "Switching back to legacy colors must restore default30% transparency");
+    for (const name of alphaNames) assert.equal(uploaded.rootStyle.values.get(name), "0.63",
+      "Changing colors must preserve the 37% default transparency");
   }
   for (const theme of [{}, { colors: { panel: "#123" } }, { colors: { panel: "rgb(30, 30, 30)" } },
     { colors: { panel: "#1e1e1e55" }, explicitColorKeys: [] }]) {
     const legacyAlpha = makeFixture();
     vm.runInNewContext(legacyAlpha.payloadFor(theme), legacyAlpha.context);
     assert.equal(legacyAlpha.attrs.get("data-dream-upload-alpha"), "true");
-    for (const name of alphaNames) assert.equal(legacyAlpha.rootStyle.values.get(name), "0.7");
+    for (const name of alphaNames) assert.equal(legacyAlpha.rootStyle.values.get(name), "0.63");
   }
   const specificAlpha = makeFixture();
   vm.runInNewContext(specificAlpha.payloadFor({ colorMode: "explicit", colors: {
     panel: "#1e1e1e55", background: "#0000", panelAlt: "rgba(40, 40, 40, 1)",
   } }), specificAlpha.context);
-  assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-bg-alpha"), "0");
-  assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "1");
+  assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-bg-alpha"), "0.63");
+  assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "0.63");
   specificAlpha.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
   assert.equal(specificAlpha.attrs.has("data-dream-upload-alpha"), false);
   for (const name of alphaNames) assert.equal(specificAlpha.rootStyle.values.has(name), false);
   const backgroundOnly = makeFixture();
   vm.runInNewContext(backgroundOnly.payloadFor({ colors: { background: "#0008" } }), backgroundOnly.context);
   assert.equal(backgroundOnly.attrs.get("data-dream-upload-alpha"), "true");
-  assert.equal(backgroundOnly.rootStyle.values.get("--ds-upload-panel-alpha"), "0.7");
-  assert.equal(backgroundOnly.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "0.7");
-  assert.equal(Number(backgroundOnly.rootStyle.values.get("--ds-upload-bg-alpha")), 136 / 255);
+  assert.equal(backgroundOnly.rootStyle.values.get("--ds-upload-panel-alpha"), "0.63");
+  assert.equal(backgroundOnly.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "0.63");
+  assert.equal(backgroundOnly.rootStyle.values.get("--ds-upload-bg-alpha"), "0.63");
+  vm.runInNewContext(backgroundOnly.payloadFor({
+    surfaceTransparency: { general: 22 }, followTheme: true,
+  }), backgroundOnly.context);
+  for (const name of alphaNames) assert.equal(backgroundOnly.rootStyle.values.get(name), "0.78");
 
   const predicates = makeFixture();
   const nativeQueryAll = predicates.document.querySelectorAll;
@@ -1182,13 +1462,17 @@ export async function runRendererRuntimeTest(assetRoot) {
     background-color: transparent !important;
   }
 }`;
-  vm.runInNewContext(localBackgrounds.payloadFor({}, communityCss), localBackgrounds.context);
+  const corePaint = "background-color: rgb(var(--ds-menu-override-color) / var(--ds-menu-override-alpha)) !important;";
+  const combinedCss = communityCss + "\n@layer properties {\n  [role=menu] {\n    " + corePaint + "\n  }\n}";
+  vm.runInNewContext(localBackgrounds.payloadFor({}, combinedCss), localBackgrounds.context);
   const adaptedCss = localBackgrounds.document.adoptedStyleSheets[0].text;
   assert.ok(adaptedCss.includes("rgb(from #123456 r g b / var(--ds-user-surface-alpha, 0.70))"));
   assert.ok(adaptedCss.includes("rgb(from rgba(12%, 24%, 36%, 45%) r g b / var(--ds-user-surface-alpha, alpha))"));
   assert.ok(adaptedCss.includes("background-color: transparent !important;"));
   assert.ok(adaptedCss.includes("color: #abcdef !important;"));
   assert.ok(adaptedCss.includes("opacity: .8 !important;"));
+  assert.ok(adaptedCss.includes(corePaint),
+    "The community alpha adapter must leave subsequent built-in appearance declarations intact");
 
   for (const transparency of [0, 30, 75, 100]) {
     const custom = makeFixture();
@@ -1201,14 +1485,14 @@ export async function runRendererRuntimeTest(assetRoot) {
     assert.equal(custom.rootStyle.values.get("--ds-theme-surface-opacity"), "1");
     assert.equal(custom.rootStyle.values.get("--ds-theme-color-text"), "#fafafa");
     vm.runInNewContext(custom.payloadFor({ colors: { panel: "#1e1e1e55" } }), custom.context);
-    assert.equal(Number(custom.rootStyle.values.get("--ds-upload-panel-alpha")), 85 / 255);
-    assert.equal(custom.rootStyle.values.has("--ds-user-surface-alpha"), false,
-      "Reset/switch must remove a previous user override");
+    assert.equal(custom.rootStyle.values.get("--ds-upload-panel-alpha"), "0.63");
+    assert.equal(custom.rootStyle.values.get("--ds-user-surface-alpha"), "0.63",
+      "Reset/switch must restore the 37% default");
   }
   for (const invalid of [-1, 101, "30", null]) {
     const custom = makeFixture();
     vm.runInNewContext(custom.payloadFor({ userTransparency: invalid }), custom.context);
-    assert.equal(custom.rootStyle.values.get("--ds-upload-panel-alpha"), "0.7");
+    assert.equal(custom.rootStyle.values.get("--ds-upload-panel-alpha"), "0.63");
   }
 
   for (const nativeTheme of ["dark", "light"]) {

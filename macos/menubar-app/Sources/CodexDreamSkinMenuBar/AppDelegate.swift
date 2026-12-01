@@ -22,10 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   private let menu = NSMenu()
   private var snapshot = StatusSnapshot()
   private var menuTracking = false
-  private var transparencyThemeID = ""
-  private var transparencySlider: NSSlider?
-  private var transparencyLabel: NSTextField?
-  private var transparencyResetItem: NSMenuItem?
   private var statusRefreshRunning = false
   private var operationInFlight = false
   private var engineInstallInFlight = false
@@ -42,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   )
   private let requiredEngineRelativePaths = [
     "VERSION",
+    "assets/appearance-presets.json",
     "assets/dream-skin.css",
     "assets/portal-hero.png",
     "assets/renderer-inject.js",
@@ -334,6 +331,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     menu.addItem(.separator())
     addThemeMenu(enabled: !busy)
+    addActionItem(copy.resolvedLanguage == .chinese ? "外观设置…" : "Appearance settings…",
+                  action: #selector(editAppearance), enabled: !busy && activeAppearanceTheme() != nil)
     addLinksMenu()
 
     menu.addItem(.separator())
@@ -355,8 +354,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     addSavedThemesMenu(enabled: enabled, to: submenu)
     addDeleteThemesMenu(enabled: enabled, to: submenu)
     submenu.addItem(.separator())
-    addTransparencyControl(enabled: enabled, to: submenu)
-    submenu.addItem(.separator())
     addActionItem(copy.text(.openThemes), action: #selector(openThemesFolder), to: submenu)
     addActionItem(copy.text(.openImages), action: #selector(openImagesFolder), to: submenu)
     root.submenu = submenu
@@ -367,80 +364,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     stateRootURL.appendingPathComponent("theme-preferences.json")
   }
 
-  private func activeTransparencyTheme() -> (id: String, authored: Int)? {
+  /// Opens the current theme's live editor and rolls back the session only when the user cancels.
+  @MainActor
+  @objc private func editAppearance() {
+    guard !operationInFlight, !engineInstallInFlight, !themeRecoveryInFlight, !snapshot.busy,
+          let theme = activeAppearanceTheme() else { return }
+    let chinese = copy.resolvedLanguage == .chinese
+    operationInFlight = true
+    defer {
+      operationInFlight = false
+      rebuildMenu()
+    }
+    do {
+      let original = try ThemeTransparencyPreferences.read(from: transparencyPreferencesURL).themes[theme.id]
+      let presets = appearancePresets()
+      var draft = original ?? .init()
+      // Legacy preset IDs applied the template above dormant manual values. Keep the raw entry for Cancel.
+      if let preset = draft.appearancePreset, draft.appearancePresetEditable != true, let template = presets[preset] {
+        draft = template
+        draft.appearancePreset = preset
+        draft.appearancePresetEditable = true
+      }
+      var session = ThemeTransparencyPreferences.AppearancePreview(
+        url: transparencyPreferencesURL, themeID: theme.id, original: original
+      )
+      activateForUserInteraction()
+      let editor = AppearanceSettings(draft: draft, authored: theme.authored, presets: presets, chinese: chinese) {
+        [weak self] entry in
+        guard self?.activeAppearanceTheme()?.id == theme.id else {
+          throw ThemeTransparencyPreferences.AppearancePreview.Conflict.preferencesChanged
+        }
+        try session.update(entry)
+      }
+      if !editor.edit() { try session.cancel() }
+    } catch {
+      showError(title: chinese ? "无法更新外观设置" : "Could not update appearance settings",
+                message: chinese ? "请检查本地设置文件后重试。" : "Check the local settings file and try again.")
+    }
+  }
+
+  /// Reads the UI's template catalog from its bundled engine, falling back to a complete installed copy.
+  private func appearancePresets() -> [ThemeTransparencyPreferences.AppearancePreset: ThemeTransparencyPreferences.Entry] {
+    for engine in [bundledEngineURL, installedEngineURL].compactMap({ $0 }) {
+      let url = engine.appendingPathComponent("assets/appearance-presets.json")
+      if let presets = try? ThemeTransparencyPreferences.readAppearancePresets(from: url) { return presets }
+    }
+    return [:]
+  }
+
+  /// Reads the active theme ID and authored transparency values for display as field defaults.
+  private func activeAppearanceTheme() -> (id: String, authored: ThemeTransparencyPreferences.Entry)? {
     let url = stateRootURL.appendingPathComponent("theme/theme.json")
     guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
     defer { try? handle.close() }
     guard let data = try? handle.read(upToCount: 1_048_577), data.count <= 1_048_576,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let id = object["id"] as? String, !id.isEmpty else { return nil }
-    let colors = object["colors"] as? [String: Any]
-    return (id, authoredThemeTransparency(panel: colors?["panel"] as? String))
-  }
-
-  private func transparencyTitle(_ value: Int, following: Bool) -> String {
-    let chinese = copy.resolvedLanguage == .chinese
-    let title = chinese ? "背景透明度：\(value)%" : "Background transparency: \(value)%"
-    return following ? title + (chinese ? " · 跟随主题" : " · Theme default") : title
-  }
-
-  private func addTransparencyControl(enabled: Bool, to submenu: NSMenu) {
-    guard let theme = activeTransparencyTheme() else { return }
-    let preferences = try? ThemeTransparencyPreferences.read(from: transparencyPreferencesURL)
-    let override = preferences?.themes[theme.id]?.transparency
-    let value = override.map { Int($0.rounded()) } ?? theme.authored
-    transparencyThemeID = theme.id
-    let chinese = copy.resolvedLanguage == .chinese
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 310, height: 82))
-    let label = NSTextField(labelWithString: transparencyTitle(value, following: override == nil))
-    label.frame = NSRect(x: 18, y: 55, width: 280, height: 20)
-    label.font = .menuFont(ofSize: 12)
-    view.addSubview(label)
-    let slider = NSSlider(value: Double(value), minValue: 0, maxValue: 100,
-                          target: self, action: #selector(changeTransparency(_:)))
-    slider.frame = NSRect(x: 18, y: 27, width: 274, height: 24)
-    slider.isContinuous = false // AppKit sends the action on release (and keyboard adjustment).
-    slider.isEnabled = enabled
-    slider.setAccessibilityLabel(chinese ? "背景透明度" : "Background transparency")
-    view.addSubview(slider)
-    let limits = NSTextField(labelWithString: chinese ? "0% 不透明                       100% 全透明" : "0% Opaque                          100% Transparent")
-    limits.frame = NSRect(x: 18, y: 6, width: 280, height: 18)
-    limits.font = .systemFont(ofSize: 10)
-    limits.textColor = .secondaryLabelColor
-    view.addSubview(limits)
-    let item = NSMenuItem()
-    item.view = view
-    submenu.addItem(item)
-    let reset = addActionItem(chinese ? "跟随主题" : "Follow theme", action: #selector(resetTransparency), enabled: enabled, to: submenu)
-    reset.state = override == nil ? .on : .off
-    transparencySlider = slider
-    transparencyLabel = label
-    transparencyResetItem = reset
-  }
-
-  private func saveTransparency(_ value: Int?) {
-    guard let theme = activeTransparencyTheme(), theme.id == transparencyThemeID else { return }
-    do {
-      var preferences = try ThemeTransparencyPreferences.read(from: transparencyPreferencesURL)
-      preferences.themes[theme.id] = value.map { .init(transparency: Double($0)) }
-      try preferences.write(to: transparencyPreferencesURL)
-      transparencySlider?.integerValue = value ?? theme.authored
-      transparencyLabel?.stringValue = transparencyTitle(value ?? theme.authored, following: value == nil)
-      transparencyResetItem?.state = value == nil ? .on : .off
-    } catch {
-      let chinese = copy.resolvedLanguage == .chinese
-      showError(title: chinese ? "无法保存透明度" : "Could not save transparency",
-                message: chinese ? "设置未保存，请检查本地设置文件后重试。" : "Settings were not saved. Check the local settings file and try again.")
-    }
-  }
-
-  @objc private func changeTransparency(_ sender: NSSlider) {
-    let value = min(100, max(0, Int(sender.doubleValue.rounded())))
-    saveTransparency(value)
-  }
-
-  @objc private func resetTransparency() {
-    saveTransparency(nil)
+    let configured = object["surfaceTransparency"] as? [String: Double] ?? [:]
+    let surfaces = ThemeTransparencyPreferences.Surfaces(
+      composer: configured["composer"],
+      composerFocused: configured["composerFocused"],
+      sidebar: configured["sidebar"],
+      message: configured["message"],
+      messageFocused: configured["messageFocused"]
+    )
+    let general = configured["general"].flatMap { (0...100).contains($0) ? $0 : nil } ?? 37
+    return (id, .init(transparency: general, surfaceTransparency: surfaces))
   }
 
   private func addLinksMenu() {
@@ -569,7 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     if themes.isEmpty {
       addDisabledItem(copy.text(.noSavedThemes), to: submenu)
     } else {
-      let activeID = activeTransparencyTheme()?.id ?? snapshot.themeID
+      let activeID = activeAppearanceTheme()?.id ?? snapshot.themeID
       for theme in themes {
         let active = theme.id.caseInsensitiveCompare(activeID) == .orderedSame
           || theme.id.caseInsensitiveCompare(snapshot.themeID) == .orderedSame
@@ -1691,6 +1680,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
       }
       if relativePath.hasSuffix(".sh") && !fileManager.isExecutableFile(atPath: url.path) {
         return true
+      }
+    }
+    // Local builds can share a version while carrying different renderer assets.
+    // Compare the files that determine live theme behavior before reusing the engine.
+    if installed == bundled {
+      guard let bundledEngineURL else { return true }
+      for relativePath in [
+        "scripts/injector.mjs",
+        "assets/renderer-inject.js",
+        "assets/dream-skin.css",
+        "assets/theme-preferences.mjs",
+        "assets/appearance-presets.json"
+      ] {
+        let bundledFile = bundledEngineURL.appendingPathComponent(relativePath)
+        let installedFile = installedEngineURL.appendingPathComponent(relativePath)
+        guard fileManager.contentsEqual(atPath: bundledFile.path, andPath: installedFile.path) else {
+          return true
+        }
       }
     }
     return false

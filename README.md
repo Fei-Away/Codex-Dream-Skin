@@ -182,9 +182,25 @@ Import adds the pack to **Saved Themes** without changing the active theme. Iden
 
 Both controls include **Open Themes Folder**. Reopen the menu/tray after moving the directory. Do not add another wrapper level, links, nested archives, or an image-only folder without `theme.json`. Manual placement bypasses the ZIP importer's archive checks, so use trusted content only.
 
+Open **Appearance** to edit the wallpaper tint, palette, input caret color, glass, and area transparency for the current theme. Choose **Hacker Green**, **Purple Mood**, or another built-in preset to fill the editable fields and preview them immediately. **Original (transparency only)** restores the theme’s appearance and keeps the current transparency settings. [Theme management](./docs/theme-management.md)
+
+With wallpaper tint and input blur active, the conversation input box shows a blurred patch of the wallpaper and covers the text scrolling underneath it.
+
+Global search (**⌘K / Ctrl+K**) uses the **Menu color**, **Menu transparency**, and **Menu blur** settings under **Appearance**. Its defaults are 25% transparency and 24 px blur.
+
+**View changes** is transparent like **Undo**. **Retry** on the unavailable-chat screen uses a high-contrast fill and text for the current light or dark appearance.
+
 </details>
 
 ## For developers
+
+Long conversations keep translucent entry and reply surfaces without stacked
+background filters on their structural containers, avoiding the missing-content
+and sidebar-flicker failure reproduced on Codex 26.1103.60933. See
+[the rendering fix and local validation notes](docs/conversation-rendering-fix.md).
+Saved transparency preferences also tolerate retired fields from local diagnostic
+builds; unrelated theme settings remain intact and retired fields are cleared on
+the next successful save.
 
 Platform scripts are ready — different plumbing, same goal: theme Codex.
 

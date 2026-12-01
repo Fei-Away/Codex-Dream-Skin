@@ -59,12 +59,12 @@ html[data-dream-skin="active"][data-codex-os="win32"][data-codex-window-chrome="
      extra accent-colored horizontal seam. Keep its native height/controls. */
   html[data-dream-skin="active"][data-codex-os="win32"][data-codex-window-chrome="application-menu"]
     :is([class~="group/application-menu-top-bar"], [class*="_ApplicationMenuTopBar_"]) {
-    background: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .7)) !important;
+    background: var(--ds-window-menu-background, rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .7))) !important;
     border-bottom-color: transparent !important;
     box-shadow: none !important;
   }
 
-  html[data-dream-skin="active"][data-codex-os="win32"]
+  html[data-dream-skin="active"][data-codex-os="win32"]:not([data-dream-appearance~="composer-blur"])
     [data-codex-composer-root][data-composer-placement="thread"] [data-ds-part="composer"] {
     backdrop-filter: blur(16px) saturate(108%) !important;
   }
