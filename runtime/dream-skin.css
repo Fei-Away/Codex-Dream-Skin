@@ -2048,14 +2048,14 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
   }
 
   /* Radix puts role=tooltip on an accessibility label inside the visible
-     surface. Keep short path text readable even if the backdrop fails to blur. */
+     surface. Match the website preview's menu tint, transparency, and blur. */
   html[data-dream-skin="active"]:has(.thread-scroll-container
     :is([data-file-reference], __DREAM_SELECTOR_MARKDOWN__ a[href]):is(:hover, :focus-visible))
     :is([data-radix-popper-content-wrapper] >
       :is([data-default-side-offset], :has([role="tooltip"][id])):not([data-interactive="true"]),
       [popover][role="tooltip"][data-anchor-positioning]) {
     background-color: rgb(var(--ds-menu-override-color, var(--ds-panel-rgb)) /
-      max(.85, var(--ds-menu-override-alpha, .75))) !important;
+      var(--ds-menu-override-alpha, .75)) !important;
     backdrop-filter: var(--ds-menu-override-blur, blur(24px)) !important;
     --tooltip-text-color: var(--ds-text);
     color: var(--ds-text) !important;
