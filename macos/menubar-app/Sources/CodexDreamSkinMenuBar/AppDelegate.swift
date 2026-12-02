@@ -364,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     stateRootURL.appendingPathComponent("theme-preferences.json")
   }
 
-  /// Opens the current theme's live editor and rolls back the session only when the user cancels.
+  /// Opens the current theme's live editor and commits its profile selection with the final settings.
   @MainActor
   @objc private func editAppearance() {
     guard !operationInFlight, !engineInstallInFlight, !themeRecoveryInFlight, !snapshot.busy,
@@ -376,7 +376,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
       rebuildMenu()
     }
     do {
-      let original = try ThemeTransparencyPreferences.read(from: transparencyPreferencesURL).themes[theme.id]
+      let preferences = try ThemeTransparencyPreferences.read(from: transparencyPreferencesURL)
+      let original = preferences.themes[theme.id]
+      let profiles = preferences.appearanceProfiles?[theme.id]
       let presets = appearancePresets()
       var draft = original ?? .init()
       // Legacy preset IDs applied the template above dormant manual values. Keep the raw entry for Cancel.
@@ -386,15 +388,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         draft.appearancePresetEditable = true
       }
       var session = ThemeTransparencyPreferences.AppearancePreview(
-        url: transparencyPreferencesURL, themeID: theme.id, original: original
+        url: transparencyPreferencesURL, themeID: theme.id, original: original, originalProfiles: profiles
       )
       activateForUserInteraction()
-      let editor = AppearanceSettings(draft: draft, authored: theme.authored, presets: presets, chinese: chinese) {
-        [weak self] entry in
+      let editor = AppearanceSettings(draft: draft, authored: theme.authored, presets: presets,
+                                      profiles: profiles ?? .init(), chinese: chinese) { [weak self] entry in
         guard self?.activeAppearanceTheme()?.id == theme.id else {
           throw ThemeTransparencyPreferences.AppearancePreview.Conflict.preferencesChanged
         }
         try session.update(entry)
+      } save: { [weak self] entry, library in
+        guard self?.activeAppearanceTheme()?.id == theme.id else {
+          throw ThemeTransparencyPreferences.AppearancePreview.Conflict.preferencesChanged
+        }
+        try session.save(entry, profiles: library)
       }
       if !editor.edit() { try session.cancel() }
     } catch {

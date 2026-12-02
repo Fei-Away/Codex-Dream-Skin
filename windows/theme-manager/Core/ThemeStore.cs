@@ -80,6 +80,10 @@ public sealed class ThemeStore(string root)
         "author", "hacker-green", "heavy-frost", "night-glaze",
         "readability-first", "true-color", "purple-mood",
     };
+    private static readonly HashSet<string> AppearanceSettings = new(StringComparer.Ordinal)
+    {
+        "transparency", "surfaceTransparency", "transparencyEnabled", "followTheme", "appearanceOverrides",
+    };
     public string Root { get; } = Path.GetFullPath(root);
     public string SavedRoot => Path.Combine(Root, "themes");
     public string PreferencesPath => Path.Combine(Root, "theme-preferences.json");
@@ -129,6 +133,7 @@ public sealed class ThemeStore(string root)
             (int)Math.Round(general, MidpointRounding.AwayFromZero)) { AuthoredSurfaces = surfaces };
     }
 
+    // Read bounded preferences, validating profile libraries before the editor can use them.
     public JsonObject ReadPreferences()
     {
         SafeFiles.CheckPath(PreferencesPath);
@@ -141,7 +146,54 @@ public sealed class ThemeStore(string root)
             if (entry.Value is not JsonObject value) throw new StoreException("invalidData");
             ValidateThemeEntry(value);
         }
+        if (data.ContainsKey("appearanceProfiles"))
+        {
+            if (data["appearanceProfiles"] is not JsonObject libraries) throw new StoreException("invalidData");
+            foreach (var library in libraries)
+            {
+                if (library.Value is not JsonObject value) throw new StoreException("invalidData");
+                ValidateProfileLibrary(value);
+            }
+        }
         return data;
+    }
+
+    // Profile snapshots contain only renderer settings. An empty snapshot follows the theme.
+    internal static JsonObject AppearanceSettingsSnapshot(JsonObject entry)
+    {
+        var snapshot = new JsonObject();
+        CopyAppearanceSettings(entry, snapshot);
+        return snapshot;
+    }
+
+    // Replace only supported appearance settings, preserving other entry metadata.
+    internal static void CopyAppearanceSettings(JsonObject source, JsonObject destination)
+    {
+        foreach (var key in AppearanceSettings)
+        {
+            if (source.TryGetPropertyValue(key, out var value)) destination[key] = value?.DeepClone();
+            else destination.Remove(key);
+        }
+    }
+
+    // Validate names, settings and the exact selected key before persisting a library.
+    private static void ValidateProfileLibrary(JsonObject library)
+    {
+        if (library.Any(pair => pair.Key is not ("selected" or "profiles")) ||
+            library["profiles"] is not JsonObject profiles || profiles.Count > AppearanceProfileSession.MaxProfiles)
+            throw new StoreException("invalidData");
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in profiles)
+        {
+            if (!AppearanceProfileSession.IsValidName(name) || !names.Add(name) ||
+                value is not JsonObject profile || profile.Any(pair => !AppearanceSettings.Contains(pair.Key)))
+                throw new StoreException("invalidData");
+            if (profile.Count != 0) ValidateThemeEntry(profile);
+        }
+        if (library.ContainsKey("selected") &&
+            (library["selected"] is not JsonValue selection || !selection.TryGetValue<string>(out var nameSelected) ||
+             nameSelected == null || !profiles.ContainsKey(nameSelected)))
+            throw new StoreException("invalidData");
     }
 
     // Validate known preference fields and preserve unrelated metadata.
@@ -214,6 +266,14 @@ public sealed class ThemeStore(string root)
     public JsonObject ReadThemeEntry(string id) =>
         ReadPreferences()["themes"]?[id]?.DeepClone() as JsonObject ?? new JsonObject();
 
+    // Capture the renderer entry and its profile library from the same preference revision.
+    public (JsonObject Entry, JsonObject? Library) ReadAppearanceState(string id)
+    {
+        var preferences = ReadPreferences();
+        return (preferences["themes"]?[id]?.DeepClone() as JsonObject ?? new JsonObject(),
+            preferences["appearanceProfiles"]?[id]?.DeepClone() as JsonObject);
+    }
+
     // Validate the shipped catalog before copying any of its fields into local settings.
     public static JsonObject ReadAppearancePresets(string path)
     {
@@ -247,6 +307,43 @@ public sealed class ThemeStore(string root)
         WritePreferences(preferences);
         return themes[id] is JsonObject written
             ? (JsonObject)JsonNode.Parse(written.ToJsonString())! : new JsonObject();
+    }
+
+    // Commit the selected entry and profiles together under the caller's operation locks.
+    public void SaveAppearanceState(string id, JsonObject expected, JsonObject? expectedLibrary,
+        JsonObject desired, JsonObject? desiredLibrary)
+    {
+        if (Active()?.Id != id) throw new StoreException("activeChanged");
+        var preferences = ReadPreferences();
+        var themes = (JsonObject)preferences["themes"]!;
+        var libraries = preferences["appearanceProfiles"] as JsonObject;
+        var current = themes[id] as JsonObject ?? new JsonObject();
+        if (!JsonNode.DeepEquals(current, expected) || !JsonNode.DeepEquals(libraries?[id], expectedLibrary))
+            throw new StoreException("preferencesChanged");
+        if (HasThemeSettings(desired) || desired.ContainsKey("appearancePresetEditable")) ValidateThemeEntry(desired);
+        if (desiredLibrary != null)
+        {
+            ValidateProfileLibrary(desiredLibrary);
+            if (desiredLibrary["selected"]?.GetValue<string>() is string selected &&
+                (desired.ContainsKey("appearancePreset") || desired.ContainsKey("appearancePresetEditable") ||
+                 !JsonNode.DeepEquals(AppearanceSettingsSnapshot(desired), desiredLibrary["profiles"]?[selected])))
+                throw new StoreException("invalidData");
+        }
+        if (JsonNode.DeepEquals(current, desired) && JsonNode.DeepEquals(libraries?[id], desiredLibrary)) return;
+
+        if (HasThemeSettings(desired)) themes[id] = desired.DeepClone();
+        else themes.Remove(id);
+        if (desiredLibrary != null)
+        {
+            if (libraries == null) preferences["appearanceProfiles"] = libraries = new JsonObject();
+            libraries[id] = desiredLibrary.DeepClone();
+        }
+        else if (libraries != null)
+        {
+            libraries.Remove(id);
+            if (libraries.Count == 0) preferences.Remove("appearanceProfiles");
+        }
+        WritePreferences(preferences);
     }
 
     // Get an editable copy of the theme's overrides. An empty object follows the theme.

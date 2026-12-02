@@ -34,6 +34,20 @@ try {
   await write({ test: { appearanceOverrides }, other: { transparency: 27 } });
   assert.deepEqual(await readThemePreferences("test", options), { appearanceOverrides });
   assert.deepEqual(await readThemePreferences("other", options), { transparency: 27 });
+  // Profile libraries are UI metadata. The injectors use only the active values.
+  const profileName = "True color Profile";
+  const profile = { appearanceOverrides: { composerBlur: 6 }, surfaceTransparency: { composer: 42 } };
+  const profileLibrary = { test: { profiles: { [profileName]: profile } } };
+  const purpleMood = { appearancePreset: "purple-mood" };
+  await fs.writeFile(preferencesPath, JSON.stringify({
+    schemaVersion: 1, themes: { test: purpleMood }, appearanceProfiles: profileLibrary,
+  }));
+  assert.deepEqual(await readThemePreferences("test", options), purpleMood);
+  await fs.writeFile(preferencesPath, JSON.stringify({
+    schemaVersion: 1, themes: { test: profile },
+    appearanceProfiles: { test: { ...profileLibrary.test, selected: profileName } },
+  }));
+  assert.deepEqual(await readThemePreferences("test", options), profile);
   for (const appearancePreset of [
     "author", "hacker-green", "heavy-frost", "night-glaze", "readability-first", "true-color", "purple-mood",
   ]) {

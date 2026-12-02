@@ -8,7 +8,14 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
   typealias Entry = Preferences.Entry
   typealias Overrides = Preferences.AppearanceOverrides
   typealias Preset = Preferences.AppearancePreset
+  typealias Profiles = Preferences.AppearanceProfiles
   typealias Shell = Preferences.AppearanceShell
+
+  private enum Choice: Equatable {
+    case custom
+    case preset(Preset)
+    case profile(String)
+  }
 
   private struct ColorRow {
     let key: WritableKeyPath<Overrides, String?>
@@ -35,6 +42,7 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
   private let authored: Entry
   private let presets: [Preset: Entry]
   private let preview: (Entry) throws -> Void
+  private let save: (Entry, Profiles) throws -> Void
   private let document = FormDocument()
   private let presetPicker = NSPopUpButton()
   private let shellPicker = NSPopUpButton()
@@ -42,28 +50,43 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
   private let transparencyEnabled = NSButton(checkboxWithTitle: "", target: nil, action: nil)
   private let followTheme = NSButton(checkboxWithTitle: "", target: nil, action: nil)
   private var draft: Entry
+  private var profiles: Profiles
   private var colors: [ColorRow] = []
   private var numbers: [NumberRow] = []
   private var formHeight: CGFloat = 0
   private let formWidth: CGFloat = 470
   private var suppressNumberEditing = false
 
-  /// Uses authored values as the display fallback for unset area values.
-  init(draft: Entry, authored: Entry, presets: [Preset: Entry], chinese: Bool,
-       preview: @escaping (Entry) throws -> Void) {
+  /// Loads a detached profile library and migrates previously saved preset edits within the editor.
+  init(draft: Entry, authored: Entry, presets: [Preset: Entry], profiles: Profiles, chinese: Bool,
+       preview: @escaping (Entry) throws -> Void, save: @escaping (Entry, Profiles) throws -> Void) {
     self.draft = draft
     self.authored = authored
     self.presets = presets
+    self.profiles = profiles
     self.chinese = chinese
     self.preview = preview
+    self.save = save
+    super.init()
+    if let preset = draft.appearancePreset {
+      self.profiles.selected = nil
+      if draft.appearancePresetEditable == true, let template = presets[preset],
+         draft.profileSettings != template, profiles.profiles.count < Profiles.limit {
+        // Older builds stored edits under the built-in ID. Keep that snapshot even if the next save selects another preset.
+        let name = self.profiles.suggestedName(profileBaseName(preset))
+        self.draft = draft.profileSettings
+        self.profiles.profiles[name] = self.draft
+        self.profiles.selected = name
+      }
+    }
   }
 
-  /// Runs the editor. True means the last valid preview was accepted.
+  /// Runs the editor until committed or canceled, retaining live edits after a canceled name prompt.
   func edit() -> Bool {
     let alert = NSAlert()
     alert.messageText = label("Appearance settings", "外观设置")
-    alert.informativeText = label("Changes preview on the current wallpaper. Presets fill in values you can edit.",
-                                 "调整时实时预览当前壁纸。选择预设后可以继续修改各项参数。")
+    alert.informativeText = label("Changes preview live. Edited built-in presets are saved as custom profiles.",
+                                 "改动实时预览。修改内置预设后可另存为自定义方案。")
     alert.addButton(withTitle: label("Save", "保存"))
     alert.addButton(withTitle: label("Cancel", "取消"))
     alert.accessoryView = makeForm()
@@ -84,7 +107,7 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
 
     while alert.runModal() == .alertFirstButtonReturn {
       alert.window.makeFirstResponder(nil)
-      if applyControls() { return true }
+      if applyControls(), saveDraft() { return true }
     }
     return false
   }
@@ -92,16 +115,12 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
   /// Builds the fixed preset toolbar and the scrollable setting groups beneath it.
   private func makeForm() -> NSView {
     let form = NSView(frame: NSRect(x: 0, y: 0, width: 502, height: 472))
-    let presetLabel = NSTextField(labelWithString: label("Preset", "预设"))
+    let presetLabel = NSTextField(labelWithString: label("Profile", "外观方案"))
     presetLabel.frame = NSRect(x: 0, y: 444, width: 55, height: 22)
     form.addSubview(presetLabel)
     presetPicker.frame = NSRect(x: 57, y: 444, width: 181, height: 26)
     presetPicker.setAccessibilityLabel(presetLabel.stringValue)
-    presetPicker.addItem(withTitle: label("Custom", "自定义"))
-    for preset in Preset.allCases where presets[preset] != nil || draft.appearancePreset == preset {
-      presetPicker.addItem(withTitle: presetTitle(preset))
-      presetPicker.lastItem?.representedObject = preset.rawValue
-    }
+    buildProfileMenu()
     presetPicker.target = self
     presetPicker.action = #selector(selectPreset(_:))
     form.addSubview(presetPicker)
@@ -177,6 +196,32 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
     status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     form.addSubview(status)
     return form
+  }
+
+  /// Adds group headers and distinct menu items so display names never determine selection.
+  private func buildProfileMenu() {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    func add(_ title: String, _ choice: Choice? = nil) {
+      let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+      item.isEnabled = choice != nil
+      item.representedObject = choice.map { $0 as Any }
+      if choice != nil { item.indentationLevel = 1 }
+      menu.addItem(item)
+    }
+    add(label("Custom profiles", "自定义方案"))
+    add(label("Custom (unnamed)", "自定义（未命名）"), .custom)
+    for name in profiles.profiles.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+      add(name, .profile(name))
+    }
+    if !presets.isEmpty || draft.appearancePreset != nil {
+      menu.addItem(.separator())
+      add(label("Built-in presets", "内置预设"))
+      for preset in Preset.allCases where presets[preset] != nil || draft.appearancePreset == preset {
+        add(presetTitle(preset), .preset(preset))
+      }
+    }
+    presetPicker.menu = menu
   }
 
   /// Adds a titled group with spacing above the rows that follow it.
@@ -345,7 +390,7 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
     return false
   }
 
-  /// Commits one draft through the session and keeps its values available for further edits.
+  /// Updates only the live preview and keeps its values available for further edits.
   @discardableResult
   private func apply(_ entry: Entry) -> Bool {
     do {
@@ -364,35 +409,105 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
     return false
   }
 
-  /// Copies a chosen template to editable controls and previews it immediately.
+  /// Names modified built-ins and commits named edits directly to their existing profile.
+  private func saveDraft() -> Bool {
+    var entry = draft
+    var library = profiles
+    if let preset = entry.appearancePreset, let template = presets[preset] {
+      if entry.profileSettings == template {
+        // Persist the built-in identity so future catalog updates never look like user edits.
+        entry = Entry(appearancePreset: preset)
+      } else {
+        guard library.profiles.count < Profiles.limit else {
+          showStatus(label("This theme has reached its custom profile limit.", "此主题的自定义方案已达上限。"), error: true)
+          return false
+        }
+        guard let name = requestProfileName(preset) else { return false }
+        library.selected = name
+        entry = entry.profileSettings
+      }
+    }
+    if let name = library.selected { library.profiles[name] = entry }
+    do {
+      try save(entry, library)
+      return true
+    } catch Preferences.AppearancePreview.Conflict.preferencesChanged {
+      showStatus(label("Settings changed elsewhere. Reopen this window.", "设置已在其他位置更改，请重新打开窗口。"),
+                 error: true)
+    } catch {
+      showStatus(label("Could not save appearance settings. Try again.", "无法保存外观设置，请重试。"), error: true)
+    }
+    return false
+  }
+
+  /// Prompts for a unique display name, returning nil without changing the draft if canceled.
+  private func requestProfileName(_ preset: Preset) -> String? {
+    let dialog = NSAlert()
+    dialog.messageText = label("Save as custom profile", "另存为自定义方案")
+    dialog.informativeText = label("Enter a name for your edited preset.", "请为修改后的外观方案取名。")
+    dialog.addButton(withTitle: label("Save", "保存"))
+    dialog.addButton(withTitle: label("Cancel", "取消"))
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 265, height: 24))
+    field.stringValue = profiles.suggestedName(profileBaseName(preset))
+    field.setAccessibilityLabel(label("Profile name", "方案名称"))
+    dialog.accessoryView = field
+    dialog.window.initialFirstResponder = field
+    while dialog.runModal() == .alertFirstButtonReturn {
+      dialog.window.makeFirstResponder(nil)
+      let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      if Profiles.isValidName(name) && !profiles.containsName(name) { return name }
+      dialog.informativeText = label("Enter a unique name of 1–64 characters without control characters.",
+                                     "请输入不重复的名称，长度为 1–64 个字符，且不含控制字符。")
+    }
+    return nil
+  }
+
+  /// Uses the visible preset title to make a localized default profile name.
+  private func profileBaseName(_ preset: Preset) -> String {
+    label("\(presetTitle(preset)) Profile", "\(presetTitle(preset))方案")
+  }
+
+  /// Copies the chosen template or saved profile into controls and previews it immediately.
   @objc private func selectPreset(_ sender: NSPopUpButton) {
-    if let rawID = sender.selectedItem?.representedObject as? String,
-       let preset = Preset(rawValue: rawID) {
+    guard let choice = sender.selectedItem?.representedObject as? Choice else {
+      selectCurrentPreset()
+      return
+    }
+    defer { selectCurrentPreset() }
+    switch choice {
+    case .preset(let preset):
       guard var template = presets[preset] else {
         showStatus(label("This preset is unavailable.", "暂时无法读取此预设。"), error: true)
         return
       }
       template.appearancePreset = preset
       template.appearancePresetEditable = true
-      if apply(template) { loadControls() }
-    } else {
+      if apply(template) {
+        profiles.selected = nil
+        loadControls()
+      }
+    case .profile(let name):
+      if let settings = profiles.profiles[name], apply(settings) {
+        profiles.selected = name
+        loadControls()
+      }
+    case .custom:
       do {
-        var custom = try readControls()
-        custom.appearancePreset = nil
-        custom.appearancePresetEditable = nil
-        if apply(custom) { loadControls() }
+        if apply(try readControls().profileSettings) {
+          profiles.selected = nil
+          loadControls()
+        }
       } catch {
         applyControls()
       }
     }
-    // A failed preview keeps the previous metadata selected without clearing user input.
-    selectCurrentPreset()
   }
 
-  /// Synchronizes the popup with the last applied draft after a failed or cleared choice.
+  /// Synchronizes the popup with the current draft's identity after preview or rollback.
   private func selectCurrentPreset() {
-    let index = presetPicker.itemArray.firstIndex { ($0.representedObject as? String) == draft.appearancePreset?.rawValue }
-    presetPicker.selectItem(at: index ?? 0)
+    let choice = draft.appearancePreset.map(Choice.preset) ?? profiles.selected.map(Choice.profile) ?? .custom
+    let index = presetPicker.itemArray.firstIndex { ($0.representedObject as? Choice) == choice }
+    presetPicker.selectItem(at: index ?? 1)
   }
 
   private var resetExplanation: String {
@@ -400,13 +515,13 @@ final class AppearanceSettings: NSObject, NSTextFieldDelegate {
           "清除预设、外观颜色、遮罩、模糊和边框。保留你设置的透明度。")
   }
 
-  /// Clears appearance and preset metadata while retaining the current region transparency draft.
+  /// Clears appearance and detaches the selected profile while retaining the current transparency draft.
   @objc private func restoreOriginal() {
     do {
-      var original = try readControls(includeAppearance: false)
-      original.appearancePreset = nil
-      original.appearancePresetEditable = nil
-      if apply(original) { loadControls() }
+      if apply(try readControls(includeAppearance: false).profileSettings) {
+        profiles.selected = nil
+        loadControls()
+      }
     } catch InputError.invalid(let message) {
       showStatus(message, error: true)
     } catch {

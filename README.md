@@ -184,6 +184,8 @@ Both controls include **Open Themes Folder**. Reopen the menu/tray after moving 
 
 Open **Appearance** to edit the wallpaper tint, palette, input caret color, glass, and area transparency for the current theme. Choose **Hacker Green**, **Purple Mood**, or another built-in preset to fill the editable fields and preview them immediately. **Original (transparency only)** restores the theme’s appearance and keeps the current transparency settings. [Theme management](./docs/theme-management.md)
 
+Saving an edited built-in preset prompts for a name, such as **True color Profile**. Find saved profiles under **Custom profiles** for the current theme. Save on an existing profile updates it directly.
+
 With wallpaper tint and input blur active, the conversation input box shows a blurred patch of the wallpaper and covers the text scrolling underneath it.
 
 Global search (**⌘K / Ctrl+K**), website preview cards, and link tooltips such as local file paths use the same **Menu color**, **Menu transparency**, and **Menu blur** settings under **Appearance**. They default to 25% transparency and 24 px blur.

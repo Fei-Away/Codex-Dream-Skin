@@ -5,8 +5,9 @@ namespace DreamSkin.ThemeManager;
 internal sealed class AppearanceDialog : Form
 {
     private readonly bool chinese;
-    private readonly JsonObject catalog;
+    private readonly AppearanceProfileSession session;
     private readonly Action<JsonObject> preview;
+    private readonly Action<JsonObject, JsonObject?> saveAppearance;
     private readonly Action discardPreview;
     private readonly Func<Exception, string> errorText;
     private readonly System.Windows.Forms.Timer previewTimer = new() { Interval = 180 };
@@ -14,25 +15,24 @@ internal sealed class AppearanceDialog : Form
     private readonly Label status = new() { AutoSize = true, ForeColor = SystemColors.ControlText };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly List<Action> refreshControls = [];
-    private readonly JsonObject draft;
+    private JsonObject draft => session.Draft;
     private bool refreshing;
     private CheckBox enabled = null!;
     private CheckBox followTheme = null!;
-    private sealed record PresetChoice(string? Id, string Label);
+    private sealed record PresetChoice(string? Id, string? Profile, string Label);
 
     // The draft belongs to this editor. Preview and rollback callbacks perform guarded store writes.
-    public AppearanceDialog(SavedTheme theme, JsonObject original, JsonObject catalog, bool chinese,
-        Action<JsonObject> preview, Action discardPreview, Func<Exception, string> errorText)
+    public AppearanceDialog(SavedTheme theme, JsonObject original, JsonObject? library, JsonObject catalog, bool chinese,
+        Action<JsonObject> preview, Action<JsonObject, JsonObject?> saveAppearance, Action discardPreview,
+        Func<Exception, string> errorText)
     {
         this.chinese = chinese;
-        this.catalog = catalog;
         this.preview = preview;
+        this.saveAppearance = saveAppearance;
         this.discardPreview = discardPreview;
         this.errorText = errorText;
-        draft = (JsonObject)original.DeepClone();
-        if (draft["appearancePreset"]?.GetValue<string>() is string legacyId &&
-            draft["appearancePresetEditable"]?.GetValue<bool>() != true)
-            ApplyPreset(legacyId);
+        session = new AppearanceProfileSession(original, library, catalog,
+            id => Copy($"{PresetTitle(id)} Profile", $"{PresetTitle(id)}方案"));
 
         Text = Copy($"Appearance · {theme.Name}", $"外观 · {theme.Name}");
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -41,7 +41,7 @@ internal sealed class AppearanceDialog : Form
         MinimizeBox = MaximizeBox = ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
 
-        AddPresets(AddGroup(Copy("Presets", "预设")));
+        AddPresets(AddGroup(Copy("Profiles", "外观方案")));
         var wallpaper = AddGroup(Copy("Wallpaper", "壁纸"));
         AddColor(wallpaper, "overlayColor", Copy("Overlay color", "壁纸遮罩颜色"), "#17191F");
         AddAppearanceNumber(wallpaper, "overlayOpacity", Copy("Overlay opacity (%)", "壁纸遮罩浓度（%）"), 100, 35);
@@ -90,7 +90,7 @@ internal sealed class AppearanceDialog : Form
         CancelButton = cancel;
 
         previewTimer.Tick += (_, _) => PreviewNow();
-        save.Click += (_, _) => { if (PreviewNow()) DialogResult = DialogResult.OK; };
+        save.Click += (_, _) => Save();
         FormClosing += (_, args) =>
         {
             previewTimer.Stop();
@@ -133,48 +133,32 @@ internal sealed class AppearanceDialog : Form
         return controls[0];
     }
 
-    // Copy a catalog preset's editable values, replacing the prior look and its transparency modes.
-    private void ApplyPreset(string id)
-    {
-        var template = (JsonObject)catalog[id]!;
-        foreach (var key in new[] { "appearanceOverrides", "transparency", "surfaceTransparency" })
-            draft[key] = template[key]!.DeepClone();
-        draft["appearancePreset"] = id;
-        draft["appearancePresetEditable"] = true;
-        draft.Remove("transparencyEnabled");
-        draft.Remove("followTheme");
-    }
-
-    // Presets apply immediately. Selecting Theme / Custom detaches the name and keeps the current values.
+    // Mark built-in templates and saved profiles distinctly in the native picker.
     private void AddPresets(TableLayoutPanel table)
     {
-        PresetChoice[] choices =
-        [
-            new(null, Copy("Theme / Custom", "主题 / 自定义")),
-            new("author", Copy("Author’s preset", "作者自用")),
-            new("hacker-green", Copy("Hacker Green", "黑客绿")),
-            new("heavy-frost", Copy("Heavy frost", "重磨砂")),
-            new("night-glaze", Copy("Night glaze", "暗夜釉色")),
-            new("readability-first", Copy("Readability first", "可读优先")),
-            new("true-color", Copy("True color", "原色直出")),
-            new("purple-mood", Copy("Purple Mood", "紫色心情")),
-        ];
-        var label = Copy("Appearance preset", "外观预设");
+        var choices = new List<PresetChoice> { new(null, null, Copy("Unnamed settings", "未命名设置")) };
+        foreach (var id in new[] { "author", "hacker-green", "heavy-frost", "night-glaze",
+            "readability-first", "true-color", "purple-mood" })
+            choices.Add(new(id, null, Copy($"Built-in · {PresetTitle(id)}", $"内置 · {PresetTitle(id)}")));
+        foreach (var name in session.ProfileNames.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase))
+            choices.Add(new(null, name, Copy($"Custom · {name}", $"自定义 · {name}")));
+        var label = Copy("Appearance profile", "外观方案");
         var presets = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList, DisplayMember = nameof(PresetChoice.Label),
-            Width = 205, AccessibleName = label,
+            Width = 265, DropDownWidth = 390, AccessibleName = label,
         };
-        presets.Items.AddRange(choices);
+        presets.Items.AddRange(choices.ToArray());
         AddRow(table, new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, presets);
         table.SetColumnSpan(presets, 2);
         refreshControls.Add(() => presets.SelectedItem =
-            choices.First(choice => choice.Id == draft["appearancePreset"]?.GetValue<string>()));
+            choices.First(choice => choice.Id == session.SelectedPreset && choice.Profile == session.SelectedProfile));
         presets.SelectionChangeCommitted += (_, _) =>
         {
             if (refreshing || presets.SelectedItem is not PresetChoice selected) return;
-            if (selected.Id == null) ClearPreset();
-            else ApplyPreset(selected.Id);
+            if (selected.Profile != null) session.SelectProfile(selected.Profile);
+            else if (selected.Id != null) session.SelectPreset(selected.Id);
+            else session.Detach();
             RefreshDraft();
             PreviewNow();
         };
@@ -191,7 +175,7 @@ internal sealed class AppearanceDialog : Form
             var menuTransparency = ReadAppearance("menuTransparency")?.DeepClone();
             draft.Remove("appearanceOverrides");
             SetAppearance("menuTransparency", menuTransparency);
-            ClearPreset();
+            session.Detach();
             RefreshDraft();
             PreviewNow();
         };
@@ -201,18 +185,94 @@ internal sealed class AppearanceDialog : Form
         table.SetColumnSpan(AddRow(table, reset), 3);
         var note = new Label
         {
-            Text = Copy("Presets fill in editable values. Changes preview in Codex. Save keeps them, and Cancel restores the previous setup.",
-                        "预设会填入可编辑的数值。改动实时预览，保存后保留，取消会恢复之前的设置。"),
+            Text = Copy("Changes preview in Codex. Save an edited built-in as a custom profile. Save changes to an existing profile in place.",
+                        "改动实时预览。修改内置预设后，可另存为自定义方案。修改已有自定义方案时直接保存。"),
             AutoSize = true, MaximumSize = new Size(480, 0),
         };
         table.SetColumnSpan(AddRow(table, note), 3);
     }
 
-    // Detach the preset name while keeping the current editable settings.
-    private void ClearPreset()
+    // Use the picker title as the base for localized Save As suggestions.
+    private string PresetTitle(string id) => id switch
     {
-        draft.Remove("appearancePreset");
-        draft.Remove("appearancePresetEditable");
+        "author" => Copy("Author’s preset", "作者自用"),
+        "hacker-green" => Copy("Hacker Green", "黑客绿"),
+        "heavy-frost" => Copy("Heavy frost", "重磨砂"),
+        "night-glaze" => Copy("Night glaze", "暗夜釉色"),
+        "readability-first" => Copy("Readability first", "可读优先"),
+        "true-color" => Copy("True color", "原色直出"),
+        "purple-mood" => Copy("Purple Mood", "紫色心情"),
+        _ => id,
+    };
+
+    // Save a named snapshot and the active settings together. Canceling the name keeps editing.
+    private void Save()
+    {
+        previewTimer.Stop();
+        string? name = null;
+        if (session.NeedsProfileName)
+        {
+            if (session.ProfileLimitReached)
+            {
+                status.Text = Copy("This theme already has 32 custom profiles.", "此主题已保存 32 个自定义方案。");
+                return;
+            }
+            if (!PreviewNow()) return;
+            name = PromptProfileName();
+            if (name == null) return;
+        }
+        try
+        {
+            var (entry, library) = session.PrepareSave(name);
+            saveAppearance(entry, library);
+            DialogResult = DialogResult.OK;
+        }
+        catch (Exception ex) { status.Text = errorText(ex); }
+    }
+
+    // Ask for a unique name without closing the appearance editor or discarding its preview.
+    private string? PromptProfileName()
+    {
+        using var prompt = new Form
+        {
+            Text = Copy("Save custom profile", "保存自定义方案"),
+            AutoScaleMode = AutoScaleMode.Dpi, FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
+            ShowInTaskbar = false, ClientSize = new Size(380, 145),
+        };
+        var label = Copy("Profile name", "方案名称");
+        var name = new TextBox { Text = session.SuggestName(), MaxLength = AppearanceProfileSession.MaxNameLength,
+            AccessibleName = label, Dock = DockStyle.Top };
+        var feedback = new Label { AutoSize = true, ForeColor = SystemColors.ControlText };
+        var save = new Button { Text = Copy("Save", "保存"), AutoSize = true };
+        var cancel = new Button { Text = Copy("Cancel", "取消"), AutoSize = true, DialogResult = DialogResult.Cancel };
+        var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        actions.Controls.Add(cancel);
+        actions.Controls.Add(save);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(new Label { Text = label, AutoSize = true }, 0, 0);
+        layout.Controls.Add(name, 0, 1);
+        layout.Controls.Add(feedback, 0, 2);
+        layout.Controls.Add(actions, 0, 3);
+        prompt.Controls.Add(layout);
+        prompt.AcceptButton = save;
+        prompt.CancelButton = cancel;
+        prompt.Shown += (_, _) => { name.Focus(); name.SelectAll(); };
+        save.Click += (_, _) =>
+        {
+            var value = name.Text.Trim();
+            if (!AppearanceProfileSession.IsValidName(value))
+                feedback.Text = Copy("Enter a valid profile name.", "请输入有效的方案名称。");
+            else if (session.NameExists(value))
+                feedback.Text = Copy("A custom profile already uses this name.", "已有自定义方案使用此名称。");
+            else prompt.DialogResult = DialogResult.OK;
+        };
+        return prompt.ShowDialog(this) == DialogResult.OK ? name.Text.Trim() : null;
     }
 
     // Allow an explicit appearance or let the installed theme select it.
@@ -250,7 +310,9 @@ internal sealed class AppearanceDialog : Form
             var prior = ReadAppearance(key)?.GetValue<string>() ?? suggested;
             using var dialog = new ColorDialog { FullOpen = true, Color = ColorTranslator.FromHtml(prior) };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            SetAppearance(key, $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}");
+            var hex = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+            var saved = ReadAppearance(key)?.GetValue<string>();
+            SetAppearance(key, string.Equals(hex, saved, StringComparison.OrdinalIgnoreCase) ? saved : hex);
             RefreshDraft();
             PreviewNow();
         };

@@ -3,6 +3,112 @@ import XCTest
 @testable import DreamSkinCore
 
 final class ThemeTransparencyTests: XCTestCase {
+  func testNamedAppearanceSurvivesPresetSwitchAndSavesEditsInPlace() throws {
+    typealias Preferences = ThemeTransparencyPreferences
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("theme-preferences.json")
+    let trueColor = Preferences.Entry(transparency: 100,
+      appearanceOverrides: .init(composerBlur: 18), appearancePreset: .trueColor, appearancePresetEditable: true)
+    var custom = trueColor
+    custom.appearanceOverrides?.composerBlur = 6
+    let name = "True color Profile"
+    var library = Preferences.AppearanceProfiles()
+    XCTAssertEqual(library.suggestedName(name), name)
+    library.profiles[name] = custom.profileSettings
+    library.selected = name
+    XCTAssertEqual(library.suggestedName(name), "True color Profile 2")
+    library.profiles["true color profile 2"] = .init()
+    XCTAssertEqual(library.suggestedName(name), "True color Profile 3")
+
+    var session = Preferences.AppearancePreview(url: url, themeID: "room", original: nil)
+    try session.update(custom)
+    XCTAssertNil(try Preferences.read(from: url).appearanceProfiles)
+    try session.save(custom.profileSettings, profiles: library)
+    var saved = try Preferences.read(from: url)
+    XCTAssertEqual(saved.appearanceProfiles?["room"], library)
+    XCTAssertEqual(saved.themes["room"]?.appearanceOverrides?.composerBlur, 6)
+    XCTAssertNil(saved.themes["room"]?.appearancePreset)
+
+    session = .init(url: url, themeID: "room", original: saved.themes["room"], originalProfiles: library)
+    let purple = Preferences.Entry(appearanceOverrides: .init(composerBlur: 36), appearancePreset: .purpleMood,
+                                   appearancePresetEditable: true)
+    try session.update(purple)
+    library.selected = nil
+    let purpleSelection = Preferences.Entry(appearancePreset: .purpleMood)
+    try session.save(purpleSelection, profiles: library)
+    saved = try Preferences.read(from: url)
+    XCTAssertEqual(saved.themes["room"], purpleSelection)
+    XCTAssertEqual(saved.appearanceProfiles?["room"]?.profiles[name]?.appearanceOverrides?.composerBlur, 6)
+
+    session = .init(url: url, themeID: "room", original: purpleSelection, originalProfiles: library)
+    try session.update(try XCTUnwrap(library.profiles[name]))
+    library.selected = name
+    custom.appearanceOverrides?.composerBlur = 9
+    library.profiles[name] = custom.profileSettings
+    try session.save(custom.profileSettings, profiles: library)
+    saved = try Preferences.read(from: url)
+    XCTAssertEqual(saved.appearanceProfiles?["room"]?.profiles.count, 2)
+    XCTAssertEqual(saved.appearanceProfiles?["room"]?.profiles[name]?.appearanceOverrides?.composerBlur, 9)
+    XCTAssertEqual(saved.themes["room"], custom.profileSettings)
+    XCTAssertEqual(trueColor.appearanceOverrides?.composerBlur, 18)
+  }
+
+  func testCanceledProfilePreviewDoesNotOverwriteConcurrentProfileChanges() throws {
+    typealias Preferences = ThemeTransparencyPreferences
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("theme-preferences.json")
+    var old = Preferences.AppearanceProfiles()
+    old.profiles["Demo"] = .init(transparency: 42)
+    var preferences = Preferences()
+    preferences.appearanceProfiles = ["room": old]
+    try preferences.write(to: url)
+    var session = Preferences.AppearancePreview(url: url, themeID: "room", original: nil, originalProfiles: old)
+    let draft = Preferences.Entry(transparency: 20)
+    try session.update(draft)
+    var intervening = try Preferences.read(from: url)
+    intervening.appearanceProfiles?["room"]?.profiles["Parallel edit"] = .init(transparency: 21)
+    try intervening.write(to: url)
+    XCTAssertThrowsError(try session.update(.init(transparency: 99)))
+    XCTAssertThrowsError(try session.save(draft, profiles: old))
+    try session.cancel()
+    let saved = try Preferences.read(from: url)
+    XCTAssertNil(saved.themes["room"])
+    XCTAssertEqual(saved.appearanceProfiles, intervening.appearanceProfiles)
+
+    session = .init(url: url, themeID: "room", original: nil, originalProfiles: saved.appearanceProfiles?["room"])
+    try session.update(draft)
+    intervening = try Preferences.read(from: url)
+    intervening.appearanceProfiles?["room"]?.profiles["External selection"] = draft
+    intervening.appearanceProfiles?["room"]?.selected = "External selection"
+    try intervening.write(to: url)
+    try session.cancel()
+    XCTAssertEqual(try Preferences.read(from: url), intervening)
+  }
+
+  func testMalformedAppearanceProfilesFailClosed() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("theme-preferences.json")
+    for invalid in [
+      "null", "[]", #"{"room":{"profiles":{" ":{}}}}"#,
+      #"{"room":{"profiles":{"Demo":{},"demo":{}}}}"#,
+      #"{"room":{"profiles":{"Demo":{"appearancePreset":"true-color"}}}}"#,
+      #"{"room":{"profiles":{"Demo":{"appearanceOverrides":{"composerBlur":61}}}}}"#,
+      #"{"room":{"profiles":{"Demo":{"transparency":null}}}}"#,
+      #"{"room":{"profiles":{"Demo":{}},"selected":"Missing"}}"#,
+      #"{"room":{"profiles":{},"selected":null}}"#,
+    ] {
+      let json = #"{"schemaVersion":1,"themes":{},"appearanceProfiles":"# + invalid + "}"
+      try Data(json.utf8).write(to: url)
+      XCTAssertThrowsError(try ThemeTransparencyPreferences.read(from: url), invalid)
+    }
+  }
+
   func testAuthoredAlphaAndLegacyFallback() {
     XCTAssertEqual(authoredThemeTransparency(panel: nil), 37)
     XCTAssertEqual(authoredThemeTransparency(panel: "#112233"), 37)

@@ -7,7 +7,9 @@
 
 外观窗口分为预设、壁纸、颜色、玻璃与透明度。选择作者自用、黑客绿、重磨砂、暗夜釉色、可读优先、原色直出或紫色心情，会把模板的值填入表单并在运行中的 Codex 里预览。所有填入的值都可继续编辑。保存保留更改，取消恢复打开窗口前的设置。模板保留 DSH 的玻璃色、强调色、遮罩浓度、边框比例和模糊半径。玻璃透明度映射到 Dream Skin 的输入框和菜单，侧栏沿用源模板的设置，会话和其他背景让出壁纸。 [DSH 预设源码](https://github.com/elysia395/dsh-wallpaper-engine/tree/260dd0b8975b968dc51f6163f2141a14af3863fd/lib/glass-presets)
 
-**恢复原版（仅透明度）** 清除壁纸遮罩、颜色、深浅外观和模糊的自定义值，保留当前各处透明度。按钮旁的 **?** 提供说明。设置按主题保存在本机。
+修改内置预设后点 **保存**，会弹出命名窗口，将整套外观和透明度另存到当前主题的「自定义方案」。同名的默认建议会递增为「原色直出方案 2」「原色直出方案 3」。在「内置预设」中重新选择原色直出会载入模板值，在「自定义方案」中选择你保存的名字会载入自己的值。修改已有方案时直接保存。
+
+**恢复原版（仅透明度）** 清除壁纸遮罩、颜色、深浅外观和模糊的自定义值，保留当前各处透明度以及已保存的方案。按钮旁的 **?** 提供说明。设置按主题保存在本机。
 
 「颜色」里可以单独设置输入光标颜色。黑客绿和紫色心情包含 DSH 的光标色，已应用过的预设可重新选择以载入新值。边框使用中性灰，强调色保留在操作控件上。
 
@@ -23,7 +25,9 @@ Open **Appearance settings…** from the macOS menu bar or **Appearance…** in 
 
 The editor groups presets, wallpaper, colors, and glass and transparency. Selecting one of the seven built-in presets fills the editable fields and previews the result in Codex. Save keeps the changes. Cancel restores the settings from before you opened the editor. Each template retains the source glass tint, accent, scrim strength, border opacity and blur. [DSH Wallpaper Engine presets](https://github.com/elysia395/dsh-wallpaper-engine/tree/260dd0b8975b968dc51f6163f2141a14af3863fd/lib/glass-presets)
 
-**Original (transparency only)** restores the theme’s appearance and keeps the current transparency values. The adjacent **?** explains the action. Settings are stored locally per theme.
+Saving an edited built-in preset asks for a name and stores its appearance and transparency values under **Custom profiles** for the current theme. When **True color Profile** is taken, the next suggestions are **True color Profile 2** and **True color Profile 3**. Select the source template under **Built-in presets** or your saved version under **Custom profiles**. Edits to a saved profile update it directly.
+
+**Original (transparency only)** restores the theme’s appearance and keeps the current transparency values and saved profiles. The adjacent **?** explains the action. Settings are stored locally per theme.
 
 The color group includes a separate input caret color. Hacker Green and Purple Mood carry the DSH caret colors. Reselect one of these presets to load the caret color into an existing configuration. Borders use neutral gray, while controls retain their accent color.
 
@@ -49,9 +53,12 @@ engine come from the same candidate; a matching version number alone is not enou
 2. With Codex visible, choose Hacker Green and Purple Mood and verify that
    each changes the wallpaper tint and foreground without closing the editor.
    Adjust a color, blur, and an area slider. Verify the input box at rest and
-   when focused. Cancel and check that the previous values return. Repeat with
-   Save and confirm the changes persist after restarting the manager. Test
-   Original and verify that it keeps the transparency values.
+   when focused. Cancel and check that the previous values return. Change True
+   color's input blur to 6 px and save it as a custom profile. Save Purple Mood,
+   restart the manager, and select the custom profile to verify 6 px returns.
+   Select the built-in True color to verify its template value, then edit the
+   custom profile and verify Save updates it without asking for a name. Test
+   Original and verify that it keeps the transparency values and saved profiles.
 3. Import a disposable test theme. Cancel deletion: files and list entry remain.
    Confirm deletion: it disappears from saved themes and appears in the OS Trash
    or Recycle Bin. Restore it and reopen the menu/window: it is available again.

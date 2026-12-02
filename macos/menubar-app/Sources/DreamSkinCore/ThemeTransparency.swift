@@ -137,18 +137,100 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
         && surfaceTransparency.map(\.isValid) != false
         && appearanceOverrides.map(\.isValid) != false
     }
+
+    /// Copies the effective local settings into a profile without retaining its built-in preset identity.
+    public var profileSettings: Self {
+      var settings = self
+      settings.appearancePreset = nil
+      settings.appearancePresetEditable = nil
+      return settings
+    }
   }
+
+  /// Per-theme named snapshots and optional selected name. The renderer reads only the active entry in themes.
+  public struct AppearanceProfiles: Codable, Equatable {
+    public static let limit = 32
+    public var profiles: [String: Entry] = [:]
+    public var selected: String?
+
+    public init() {}
+
+    /// Accepts display names up to 64 UTF-16 units, without edge whitespace or control characters.
+    public static func isValidName(_ name: String) -> Bool {
+      !name.isEmpty && name.utf16.count <= 64
+        && name == name.trimmingCharacters(in: .whitespacesAndNewlines)
+        && name.rangeOfCharacter(from: .controlCharacters) == nil
+    }
+
+    /// Tests whether a name is already used in this theme, ignoring case.
+    public func containsName(_ name: String) -> Bool {
+      profiles.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Returns the first available proposal, such as "True color Profile 2" when the base name is taken.
+    public func suggestedName(_ base: String) -> String {
+      if !containsName(base) { return base }
+      return (2...Self.limit + 2).lazy.map { "\(base) \($0)" }.first { !containsName($0) } ?? base
+    }
+
+    /// Rejects dangling selections, conflicting names and profile values carrying built-in metadata.
+    fileprivate var isValid: Bool {
+      guard profiles.count <= Self.limit, selected.map({ profiles[$0] != nil }) != false else { return false }
+      var names: [String] = []
+      for (name, settings) in profiles {
+        guard Self.isValidName(name), !names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }),
+              settings == settings.profileSettings, settings.isValid || settings == Entry() else { return false }
+        names.append(name)
+      }
+      return true
+    }
+  }
+
   public var schemaVersion = 1
   public var themes: [String: Entry] = [:]
+  public var appearanceProfiles: [String: AppearanceProfiles]?
   public init() {}
+
+  private static let maximumBytes = 262_144
+  private static let allowedSurfaces: Set<String> = ["composer", "composerFocused", "sidebar", "message", "messageFocused"]
+  private static let profileFields: Set<String> = [
+    "transparency", "surfaceTransparency", "transparencyEnabled", "followTheme", "appearanceOverrides",
+  ]
+
+  /// Validates raw fields that optional Codable properties would otherwise silently ignore.
+  private static func validEntryShape(_ entry: [String: Any]) -> Bool {
+    for key in ["transparencyEnabled", "followTheme", "appearancePresetEditable"] where entry.keys.contains(key) {
+      guard let value = entry[key] as? NSNumber,
+            CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+    }
+    if let appearance = entry["appearanceOverrides"], !AppearanceOverrides.hasValidKeys(appearance) { return false }
+    if entry["appearancePreset"] is NSNull { return false }
+    guard let surfaces = entry["surfaceTransparency"] as? [String: Any] else { return true }
+    return Set(surfaces.keys).isSubset(of: allowedSurfaces)
+  }
+
+  /// Validates the optional profile catalog independently of the existing renderer entries.
+  private static func validProfileShape(_ value: Any) -> Bool {
+    guard let themes = value as? [String: [String: Any]] else { return false }
+    return themes.values.allSatisfy { group in
+      guard Set(group.keys).isSubset(of: ["profiles", "selected"]),
+            let profiles = group["profiles"] as? [String: [String: Any]],
+            profiles.count <= AppearanceProfiles.limit, !(group["selected"] is NSNull) else { return false }
+      return profiles.values.allSatisfy { entry in
+        Set(entry.keys).isSubset(of: profileFields) && entry.values.allSatisfy { !($0 is NSNull) }
+          && validEntryShape(entry)
+          && (entry["surfaceTransparency"] as? [String: Any])?.values.contains { $0 is NSNull } != true
+      }
+    }
+  }
 
   /// Reads bounded preferences, ignoring retired diagnostics without rewriting the source file.
   public static func read(from url: URL) throws -> Self {
     guard FileManager.default.fileExists(atPath: url.path) else { return Self() }
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
-    let data = try handle.read(upToCount: 262_145) ?? Data()
-    guard data.count <= 262_144 else { throw CocoaError(.fileReadTooLarge) }
+    let data = try handle.read(upToCount: maximumBytes + 1) ?? Data()
+    guard data.count <= maximumBytes else { throw CocoaError(.fileReadTooLarge) }
     guard var raw = try JSONSerialization.jsonObject(with: data) as? [String: Any],
           var rawThemes = raw["themes"] as? [String: [String: Any]] else {
       throw CocoaError(.fileReadCorruptFile)
@@ -163,30 +245,23 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
     raw["themes"] = rawThemes
     let normalizedData = try JSONSerialization.data(withJSONObject: raw)
     let result = try JSONDecoder().decode(Self.self, from: normalizedData)
-    let allowedSurfaces: Set<String> = ["composer", "composerFocused", "sidebar", "message", "messageFocused"]
     guard result.schemaVersion == 1,
-          rawThemes.values.allSatisfy({ entry in
-            for key in ["transparencyEnabled", "followTheme", "appearancePresetEditable"] where entry.keys.contains(key) {
-              guard let value = entry[key] as? NSNumber,
-                    CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
-            }
-            if let appearance = entry["appearanceOverrides"], !AppearanceOverrides.hasValidKeys(appearance) {
-              return false
-            }
-            if entry["appearancePreset"] is NSNull { return false }
-            guard let surfaces = entry["surfaceTransparency"] as? [String: Any] else { return true }
-            return Set(surfaces.keys).isSubset(of: allowedSurfaces)
-          }),
-          result.themes.values.allSatisfy(\.isValid) else {
+          rawThemes.values.allSatisfy(validEntryShape),
+          result.themes.values.allSatisfy(\.isValid),
+          raw["appearanceProfiles"].map(validProfileShape) != false,
+          result.appearanceProfiles?.values.allSatisfy(\.isValid) != false else {
       throw CocoaError(.fileReadCorruptFile)
     }
     return result
   }
 
+  /// Atomically writes preferences and refuses to exceed either reader's size bound.
   public func write(to url: URL) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(self).write(to: url, options: .atomic)
+    let bytes = try encoder.encode(self)
+    guard bytes.count <= Self.maximumBytes else { throw CocoaError(.fileWriteUnknown) }
+    try bytes.write(to: url, options: .atomic)
   }
 
   /// Reads the complete preset catalog from a bundled or installed engine asset.
@@ -227,19 +302,22 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
     private let url: URL
     private let themeID: String
     private let original: Entry?
+    private let originalProfiles: AppearanceProfiles?
     private var lastPreview: Entry?
 
-    public init(url: URL, themeID: String, original: Entry?) {
+    public init(url: URL, themeID: String, original: Entry?, originalProfiles: AppearanceProfiles? = nil) {
       self.url = url
       self.themeID = themeID
       self.original = original
+      self.originalProfiles = originalProfiles
       self.lastPreview = original
     }
 
-    /// Applies a valid draft only while the entry still matches this session's last write.
+    /// Applies a valid draft only while the entry and profile library still belong to this session.
     public mutating func update(_ draft: Entry) throws {
       var preferences = try ThemeTransparencyPreferences.read(from: url)
-      guard preferences.themes[themeID] == lastPreview else { throw Conflict.preferencesChanged }
+      guard preferences.themes[themeID] == lastPreview,
+            preferences.appearanceProfiles?[themeID] == originalProfiles else { throw Conflict.preferencesChanged }
       let updated = draft.isEmpty ? nil : draft
       guard updated != lastPreview else { return }
       guard updated?.isValid != false else { throw CocoaError(.fileWriteUnknown) }
@@ -248,11 +326,32 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
       lastPreview = updated
     }
 
-    /// Restores the original per-theme entry if the current file still contains this preview.
+    /// Saves the active entry and edited profile library together if this session still owns the preview.
+    public mutating func save(_ draft: Entry, profiles: AppearanceProfiles) throws {
+      var preferences = try ThemeTransparencyPreferences.read(from: url)
+      guard preferences.themes[themeID] == lastPreview,
+            preferences.appearanceProfiles?[themeID] == originalProfiles else { throw Conflict.preferencesChanged }
+      let updated = draft.isEmpty ? nil : draft
+      guard updated?.isValid != false, profiles.isValid,
+            profiles.selected.map({ draft == profiles.profiles[$0] }) != false else {
+        throw CocoaError(.fileWriteUnknown)
+      }
+      let updatedProfiles = profiles.profiles.isEmpty ? nil : profiles
+      guard updated != lastPreview || updatedProfiles != originalProfiles else { return }
+      var savedProfiles = preferences.appearanceProfiles ?? [:]
+      savedProfiles[themeID] = updatedProfiles
+      preferences.themes[themeID] = updated
+      preferences.appearanceProfiles = savedProfiles.isEmpty ? nil : savedProfiles
+      try preferences.write(to: url)
+      lastPreview = updated
+    }
+
+    /// Restores the entry if its preview and the original profile selection still belong to this session.
     public func cancel() throws {
       guard original != lastPreview else { return }
       var preferences = try ThemeTransparencyPreferences.read(from: url)
-      guard preferences.themes[themeID] == lastPreview else { return }
+      guard preferences.themes[themeID] == lastPreview,
+            preferences.appearanceProfiles?[themeID]?.selected == originalProfiles?.selected else { return }
       preferences.themes[themeID] = original
       try preferences.write(to: url)
     }

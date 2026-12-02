@@ -142,6 +142,96 @@ try
     Refuses(() => store.ReplaceAppearancePreview("active", preview, original, restoring: true),
         "cancel cannot overwrite a newer edit to the same entry");
     Check(store.Override("active") == 70 && store.AppearancePreset("active") == "heavy-frost", "newer edit survives cancel");
+    var profileRoot = Path.Combine(root, "profiles");
+    var profileStore = new ThemeStore(profileRoot);
+    Theme(Path.Combine(profileRoot, "active-theme"), "active");
+    var otherLibrary = new JsonObject { ["profiles"] = new JsonObject { ["Other profile"] = new JsonObject() } };
+    var missing = profileStore.ReadAppearanceState("active");
+    Check(missing.Entry.Count == 0 && missing.Library == null, "older or missing preferences have no profile library");
+
+    var profileEditor = new AppearanceProfileSession(missing.Entry, missing.Library, catalog, _ => "True color Profile");
+    profileEditor.SelectPreset("true-color");
+    Check(!profileEditor.NeedsProfileName && profileEditor.PrepareSave(null).Entry.Count == 1,
+        "selecting an untouched preset saves its immutable catalog ID");
+    profileEditor.Draft["appearanceOverrides"]!["composerBlur"] = 6d;
+    Check(profileEditor.NeedsProfileName && profileEditor.SuggestName() == "True color Profile", "edited preset suggests a name");
+    var previewedProfile = profileStore.ReplaceAppearancePreview("active", missing.Entry, profileEditor.Draft);
+    Check(profileStore.ReadAppearanceState("active").Library == null, "live preview never writes a profile");
+    var firstProfile = profileEditor.PrepareSave(profileEditor.SuggestName());
+    profileStore.SaveAppearanceState("active", previewedProfile, missing.Library, firstProfile.Entry, firstProfile.Library);
+    var savedProfile = profileStore.ReadAppearanceState("active");
+    Check(savedProfile.Entry["appearancePreset"] == null &&
+        savedProfile.Library?["selected"]?.GetValue<string>() == "True color Profile" &&
+        savedProfile.Library?["profiles"]?["True color Profile"]?["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 6,
+        "Save As materializes customized values and selects the custom profile atomically");
+    Refuses(() => profileStore.SaveAppearanceState("active", savedProfile.Entry, missing.Library,
+        firstProfile.Entry, firstProfile.Library), "a newer profile library survives a stale save");
+    var mismatched = (JsonObject)savedProfile.Entry.DeepClone();
+    mismatched["appearanceOverrides"]!["composerBlur"] = 11d;
+    Refuses(() => profileStore.SaveAppearanceState("active", savedProfile.Entry, savedProfile.Library,
+        mismatched, savedProfile.Library), "Save cannot select a profile whose values differ from the active entry");
+
+    profileEditor = new AppearanceProfileSession(savedProfile.Entry, savedProfile.Library, catalog, _ => "True color Profile");
+    profileEditor.SelectPreset("purple-mood");
+    var purple = profileEditor.PrepareSave(null);
+    profileStore.SaveAppearanceState("active", savedProfile.Entry, savedProfile.Library, purple.Entry, purple.Library);
+    var purpleState = profileStore.ReadAppearanceState("active");
+    profileEditor = new AppearanceProfileSession(purpleState.Entry, purpleState.Library, catalog, _ => "True color Profile");
+    profileEditor.SelectPreset("true-color");
+    Check(profileEditor.Draft["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 18,
+        "selecting True color loads the original preset instead of overwriting it");
+    profileEditor.Draft["appearanceOverrides"]!["composerBlur"] = 8d;
+    Check(profileEditor.SuggestName() == "True color Profile 2" && profileEditor.NameExists("TRUE COLOR PROFILE"),
+        "existing names are case-insensitive and the suggested suffix increments");
+    Refuses(() => profileEditor.PrepareSave("TRUE COLOR PROFILE"), "Save As does not overwrite an existing profile name");
+    profileEditor.SelectProfile("True color Profile");
+    Check(profileEditor.Draft["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 6 &&
+        !profileEditor.NeedsProfileName, "returning from Purple Mood restores the named settings");
+    profileEditor.Draft["appearanceOverrides"]!["composerBlur"] = 9d;
+    var edited = profileEditor.PrepareSave(null);
+    Check(edited.Library?["profiles"]?["True color Profile"]?["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 9 &&
+        purpleState.Library?["profiles"]?["True color Profile"]?["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 6,
+        "editing a custom profile updates its snapshot only on save");
+    profileEditor.Detach();
+    var detached = profileEditor.PrepareSave(null);
+    Check(detached.Library?["selected"] == null &&
+        detached.Library?["profiles"]?["True color Profile"]?["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 6,
+        "detaching a custom profile retains its saved values");
+    previewedProfile = profileStore.ReplaceAppearancePreview("active", purpleState.Entry, profileEditor.Draft);
+    profileStore.ReplaceAppearancePreview("active", previewedProfile, purpleState.Entry, restoring: true);
+    Check(JsonNode.DeepEquals(profileStore.ReadAppearanceState("active").Library, purpleState.Library),
+        "canceling keeps the profile snapshot and selection unchanged");
+
+    var legacy = (JsonObject)catalog["true-color"]!.DeepClone();
+    legacy["appearancePreset"] = "true-color";
+    legacy["appearancePresetEditable"] = true;
+    legacy["appearanceOverrides"]!["composerBlur"] = 12d;
+    profileEditor = new AppearanceProfileSession(legacy, purpleState.Library, catalog, _ => "True color Profile");
+    Check(profileEditor.SelectedProfile == "True color Profile 2", "legacy customized preset gets its own profile");
+    profileEditor.SelectPreset("purple-mood");
+    var migrated = profileEditor.PrepareSave(null);
+    Check(migrated.Library?["profiles"]?["True color Profile 2"]?["appearanceOverrides"]?["composerBlur"]?.GetValue<double>() == 12 &&
+        migrated.Library?["selected"] == null, "switching away preserves the migrated legacy profile");
+    profileStore.SaveAppearanceState("active", purpleState.Entry, purpleState.Library, migrated.Entry, migrated.Library);
+    var newState = profileStore.ReadAppearanceState("active");
+    var invalidLibrary = (JsonObject)otherLibrary.DeepClone();
+    invalidLibrary["selected"] = "missing";
+    Refuses(() => profileStore.SaveAppearanceState("active", newState.Entry, newState.Library, newState.Entry, invalidLibrary),
+        "a profile selection must reference an exact saved name");
+    invalidLibrary = (JsonObject)otherLibrary.DeepClone();
+    invalidLibrary["profiles"]!["other profile"] = new JsonObject();
+    Refuses(() => profileStore.SaveAppearanceState("active", newState.Entry, newState.Library, newState.Entry, invalidLibrary),
+        "stored profile names cannot differ only by case");
+    invalidLibrary = (JsonObject)otherLibrary.DeepClone();
+    invalidLibrary["profiles"]!["Wrong format"] = new JsonObject { ["appearancePreset"] = "author" };
+    Refuses(() => profileStore.SaveAppearanceState("active", newState.Entry, newState.Library, newState.Entry, invalidLibrary),
+        "stored profiles cannot contain a built-in preset reference");
+    Check(JsonNode.DeepEquals(profileStore.ReadAppearanceState("active").Library, newState.Library) &&
+        profileStore.ReadAppearanceState("another").Library == null, "invalid saves and other themes leave the profile library intact");
+    Check(AppearanceProfileSession.IsValidName(new string('a', 64)) &&
+        !AppearanceProfileSession.IsValidName(new string('a', 65)) &&
+        !AppearanceProfileSession.IsValidName(" Name") && !AppearanceProfileSession.IsValidName("Name\u202E"),
+        "profile names are bounded and reject edge whitespace and invisible format controls");
     Refuses(() => store.SetTransparency("active", 101), "out of range override");
     Refuses(() => store.SetSurfaceTransparency("active", "message", 101), "out of range surface override");
     Refuses(() => store.SetSurfaceTransparency("active", "messageFocused", 101), "out of range focused override");

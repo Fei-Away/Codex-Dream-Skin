@@ -125,7 +125,7 @@ internal sealed class ManagerForm : Form
 
     private void UpdateDelete() => delete.Enabled = themes.SelectedItem is ThemeRow row && (active == null || !ThemeStore.SameThemeId(row.Theme.Id, active.Id));
 
-    // Each live write compares the last committed preview before touching the selected theme.
+    // Preview and Save compare the active entry and profile library under the operation lease.
     private void EditAppearance()
     {
         var selected = active;
@@ -136,25 +136,36 @@ internal sealed class ManagerForm : Form
             var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "appearance-presets.json"));
             var catalog = ThemeStore.ReadAppearancePresets(path);
             JsonObject original;
+            JsonObject? library;
             using (var lease = new OperationLease())
             {
                 if (store.Active()?.Id != selected.Id) throw new StoreException("activeChanged");
-                original = store.ReadThemeEntry(selected.Id);
+                (original, library) = store.ReadAppearanceState(selected.Id);
             }
             var latest = original;
             void Preview(JsonObject draft)
             {
                 using var lease = new OperationLease();
+                if (!JsonNode.DeepEquals(store.ReadAppearanceState(selected.Id).Library, library))
+                    throw new StoreException("preferencesChanged");
                 latest = store.ReplaceAppearancePreview(selected.Id, latest, draft);
+            }
+            void Save(JsonObject draft, JsonObject? profiles)
+            {
+                using var lease = new OperationLease();
+                store.SaveAppearanceState(selected.Id, latest, library, draft, profiles);
             }
             void Discard()
             {
                 if (JsonNode.DeepEquals(latest, original)) return;
                 using var lease = new OperationLease();
+                // Equal renderer values can still belong to a different profile selected elsewhere.
+                if (!JsonNode.DeepEquals(store.ReadAppearanceState(selected.Id).Library?["selected"], library?["selected"]))
+                    return;
                 try { store.ReplaceAppearancePreview(selected.Id, latest, original, restoring: true); }
                 catch (StoreException ex) when (ex.Message == "preferencesChanged") { }
             }
-            using var dialog = new AppearanceDialog(selected, original, catalog, chinese, Preview, Discard, ErrorText);
+            using var dialog = new AppearanceDialog(selected, original, library, catalog, chinese, Preview, Save, Discard, ErrorText);
             dialog.ShowDialog(this);
         }
         catch (Exception ex) { ShowError(ex); }
