@@ -1764,6 +1764,20 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background-color: light-dark(#e9edef, #343a43) !important;
 }
 
+/* The native approval outline variant inherits the skin's text but can retain
+   a light native fill. Pair both colors on the approval form's secondary actions. */
+html[data-dream-skin="active"] [data-codex-approval-surface] > form button.bg-background-neutral-soft-alpha {
+  --color-text: light-dark(#22272a, #edf0f1);
+  background-color: light-dark(#f5f6f7, #3a4049) !important;
+  border-color: light-dark(#6c7681, #87919e) !important;
+  color: var(--color-text) !important;
+}
+
+html[data-dream-skin="active"] [data-codex-approval-surface] > form
+  button.bg-background-neutral-soft-alpha:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible, [data-state="open"]) {
+  background-color: light-dark(#e9edef, #474f5a) !important;
+}
+
 html[data-dream-skin="active"] [data-ds-part="sidebar"] nav {
   --color-text: var(--ds-text);
   --color-text-secondary: var(--ds-muted);

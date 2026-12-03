@@ -191,6 +191,7 @@ With wallpaper tint and input blur active, the conversation input box shows a bl
 Global search (**⌘K / Ctrl+K**), website preview cards, and link tooltips such as local file paths use the same **Menu color**, **Menu transparency**, and **Menu blur** settings under **Appearance**. They default to 25% transparency and 24 px blur.
 
 **View changes** is transparent like **Undo**. **Retry** on the unavailable-chat screen uses a high-contrast fill and text for the current light or dark appearance.
+Permission requests use a high-contrast fill and text for outline actions such as **Always allow** and **Deny**.
 
 </details>
 
