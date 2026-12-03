@@ -15,6 +15,8 @@ const unknown = process.argv.slice(2).filter((arg) => arg !== "--check");
 if (unknown.length) throw new Error(`Unknown argument: ${unknown[0]}`);
 
 const selectorSource = await fs.readFile(path.join(toolsRoot, "selectors.json"), "utf8");
+const presetSource = await fs.readFile(path.join(projectRoot, "runtime", "appearance-presets.json"), "utf8");
+const appearancePresets = JSON.parse(presetSource);
 const contract = JSON.parse(selectorSource);
 if (contract.schema !== "codex-dream-skin-selectors/1" || !Array.isArray(contract.selectors)) {
   throw new Error("tools/selectors.json has an unsupported schema");
@@ -62,7 +64,8 @@ function compileRuntime(source, expandedCss) {
     throw new Error(`runtime/renderer-inject.js must contain exactly one ${predicateToken} token`);
   }
   return source.replace(token, () => JSON.stringify(runtimeContract))
-    .replace(predicateToken, () => JSON.stringify(cssPredicateManifest(expandedCss)));
+    .replace(predicateToken, () => JSON.stringify(cssPredicateManifest(expandedCss)))
+    .replace("__DREAM_SKIN_APPEARANCE_PRESETS_JSON__", () => JSON.stringify(appearancePresets));
 }
 
 function compileSafeCssFileValidator(source) {
@@ -142,6 +145,10 @@ const sourceImageMetadata = await fs.readFile(
   "utf8",
 );
 const outputs = [
+  {
+    content: presetSource,
+    paths: ["macos/assets/appearance-presets.json", "windows/assets/appearance-presets.json"],
+  },
   {
     content: await fs.readFile(path.join(projectRoot, "runtime", "theme-preferences.mjs"), "utf8"),
     paths: ["macos/assets/theme-preferences.mjs", "windows/assets/theme-preferences.mjs"],

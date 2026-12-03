@@ -1,11 +1,23 @@
 # Native Windows theme manager
 
 Open **Codex Dream Skin** from the desktop or Start Menu, or double-click its tray
-icon. All entries open the same native manager; repeat launches activate the
-existing window. The former PowerShell theme-selection window is removed. The window
-adjusts the current theme's transparency (0–100%) and can restore **Follow theme**.
-The existing renderer observes `theme-preferences.json`; authored alpha is used
-when there is no local override, with 30% as the default.
+icon. All entries open the same native manager, and repeat launches activate the
+existing window.
+
+Choose **Appearance…** to edit the current theme. The seven built-in presets
+fill the **Wallpaper**, **Colors**, and **Glass & Transparency** controls with
+editable values. Changes preview in Codex while you edit. **Save** keeps them
+and **Cancel** restores the previous settings as long as the same theme settings
+have not been changed elsewhere. **Original (transparency only)** restores the
+theme's original appearance and keeps your current transparency values.
+
+The editor includes wallpaper overlay color and opacity, text and accent
+colors, input and menu glass settings, and the area transparency controls.
+Conversation cards and the input box each have selected and unselected values.
+Area transparency uses the theme's value when the corresponding **Custom** box
+is off, falling back to 37% if the theme supplies no value. **Enable area
+transparency** and **Follow theme for all areas** can temporarily mask those
+custom area values.
 
 Select an inactive saved theme and choose **Move to Recycle Bin…** to remove its
 local directory after confirmation. The active theme must be switched from the
@@ -40,5 +52,6 @@ checks preference preservation, alpha precedence, atomic writes, and deletion
 boundaries without moving any user theme.
 
 Manual Windows acceptance still covers launching the packaged shortcut, keyboard
-and display scaling, 0/100% and Follow theme in a live Codex window, external
-active-theme changes, cancel/confirm deletion, and restoration from Recycle Bin.
+and display scaling, preset preview and editing, 0/100% and following the theme
+in a live Codex window, external active-theme changes, cancel/confirm deletion,
+and restoration from Recycle Bin.
