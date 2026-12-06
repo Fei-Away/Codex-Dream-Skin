@@ -238,6 +238,12 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ .sidebar-navigation
   background: transparent !important;
 }
 
+/* Newer macOS shells paint a native window backdrop above the body wallpaper.
+   Clear its paint only; keep the native stacking, geometry and hit testing. */
+html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_WINDOW_BACKDROP__ {
+  background: transparent !important;
+}
+
 html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ button,
 html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ a {
   color: var(--ds-text) !important;

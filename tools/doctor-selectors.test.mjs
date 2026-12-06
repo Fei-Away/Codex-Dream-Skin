@@ -11,8 +11,8 @@ assert.equal(
 );
 assert.equal(
   selectorFor("header-tint"),
-  "header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*=\"_Header_\"])",
-  "The header contract must support both legacy and Codex 26.727 headers.",
+  "header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [data-app-shell-titlebar], [class*=\"_Header_\"])",
+  "The header contract must support legacy, Codex 26.727, and Codex 26.1117 headers.",
 );
 assert.match(selectorFor("shell-main"), /\[class\*=\"_MainContentSurface_\"\]/);
 assert.match(selectorFor("header-tint"), /\[class\*=\"_Header_\"\]/);
@@ -56,6 +56,12 @@ assert.equal(home.tiers.L2.find(({ key }) => key === "project-selector").status,
 const brokenHome = resultFor("home", ["shell-main", "left-panel", "header-tint", "home-icon"]);
 assert.equal(brokenHome.pass, false);
 assert.equal(brokenHome.exitCode, 1);
+
+const missingHeader = resultFor("thread", ["shell-main", "left-panel"], true);
+assert.equal(missingHeader.pass, false,
+  "A visible shell or overlay must not bypass the required titlebar check (#453/#473).");
+assert.equal(missingHeader.tiers.L1.find(({ key }) => key === "header-tint").status, "miss");
+assert.equal(resultFor("thread", ["shell-main", "left-panel", "header-tint"], true).pass, true);
 
 const settings = resultFor("settings", ["settings-panel"]);
 assert.equal(settings.pass, true);
