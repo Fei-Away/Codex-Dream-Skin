@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## 1.5.23
+
+- 修复 PowerShell 7 读取状态文件时自动转换时间类型，导致重新应用或恢复时误拒绝正确注入进程的问题；保留精确启动时间校验（[#447](https://github.com/Fei-Away/Codex-Dream-Skin/pull/447)、[#477](https://github.com/Fei-Away/Codex-Dream-Skin/pull/477)，感谢 @K-ON99）。Windows PowerShell 5.1 默认入口不变。完整说明见 [v1.5.23 发布说明](../docs/releases/v1.5.23.md)。
+
 ## 1.5.22
 
 - 适配当前 Codex 标题栏，修复皮肤短暂显示后因“显示校验失败”恢复原外观的问题（#453、#473）。
@@ -37,7 +41,6 @@
 
 ### 修复
 
-- 修复 PowerShell 7 读取状态文件时自动转换时间类型，导致恢复或停止时误拒绝正确注入进程的问题；保留精确启动时间校验（#447，感谢 @K-ON99）。
 - 保留 Codex 自定义界面字体和代码字体，基础皮肤不再强制覆盖 body 字体（#399）。
 - 完整补齐 Codex 26.818 主题兼容（#373，感谢 @QingYe-05 的 Windows 实机源码证据）：托盘“更换背景图”现在保留当前 `theme.json`、颜色、构图参数和已验证的 `theme.css`；共享 renderer 同时清除 sticky composer 的两层原生渐变、约束 Markdown 宽表、映射真实用户气泡，并改善流式思考、命令详情、新版动作按钮、横向壁纸和顶部栏的可读性；固定品牌/状态伪文案不再覆盖原生界面。
 - 修复新版 Codex 把输入框壳迁移到 `_ComposerLayoutRoot_` 后，Dream Skin 误把 `_ComposerLayoutFooter_` 标记为 composer、导致主题输入框样式只落在底部工具栏的问题；同时排除 `/avatar-overlay` 与 Pet composition surface，并在发现旧注入时执行移除与验证，避免主题壁纸污染透明 Pet 窗口形成矩形背景。
