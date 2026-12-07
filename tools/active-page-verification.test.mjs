@@ -9,6 +9,7 @@ const selectors = {
   sidebar: 'aside.app-shell-left-panel',
   composer: ':is(.composer-surface-chrome, [class*="_ComposerLayoutRoot_"], [data-composer-surface-variant][data-composer-radius-variant])',
   home: '[role="main"]:has([data-testid="home-icon"])',
+  workHome: '[data-rail-home-surface="home"] main[data-app-shell-main-surface] [role="main"]',
   icon: '[data-testid="home-icon"]',
   main: '[data-ds-part="main"], [data-ds-part="home"]',
   input: '[data-ds-part="composer"]',
@@ -71,6 +72,17 @@ for (const [platform, api] of [['macOS', macos], ['Windows', windows]]) {
     assert.equal(result.homePresent, false);
     assert.notEqual(result.homeRoute, true);
     assert.equal(result.pass, true);
+  });
+  test(`${platform}: Work Home verifies without a legacy icon and ignores inactive copies`, async () => {
+    const cached = element({ inactive: true });
+    const home = element();
+    home.firstElementChild = element();
+    const result = await verify({ workHome: [cached, home] }, 'home');
+    assert.equal(result.homePresent, true);
+    assert.equal(result.pass, true);
+    const thread = await verify({ workHome: [cached] });
+    assert.equal(thread.homePresent, false);
+    assert.equal(thread.pass, true);
   });
   test(`${platform}: later visible shell, sidebar and composer win over cached matches`, async () => {
     const result = await verify(Object.fromEntries(['shell', 'sidebar', 'composer'].map((key) =>

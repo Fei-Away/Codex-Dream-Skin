@@ -71,7 +71,7 @@
   const ANALYSIS_CACHE_KEY = "__CODEX_DREAM_SKIN_ANALYSIS_CACHE__";
   const THEME_VARIABLES = [
     "--ds-upload-panel-alpha", "--ds-upload-bg-alpha", "--ds-upload-panel-alt-alpha",
-    "--ds-user-surface-alpha",
+    "--ds-user-surface-alpha", "--ds-art-bg-alpha", "--ds-art-panel-alpha",
     "--ds-bg", "--ds-panel", "--ds-panel-2", "--ds-green", "--ds-lime", "--ds-on-accent",
     "--ds-cyan", "--ds-purple", "--ds-text", "--ds-muted", "--ds-line",
     "--ds-bg-rgb", "--ds-panel-rgb", "--ds-panel-2-rgb", "--ds-accent-rgb",
@@ -367,7 +367,13 @@
     const panelAltAlpha = userAlpha ?? explicitAlpha("panelAlt") ?? panelAlpha;
     if (userAlpha !== null) setStyleProperty(root, "--ds-user-surface-alpha", String(userAlpha));
     else root.style.removeProperty("--ds-user-surface-alpha");
+    // Preserve authored spatial scrims when no opacity was explicitly requested.
+    // Public surfaces still use the default 30% transparency above.
+    const artPanelAlpha = userAlpha ?? explicitAlpha("panel");
+    const artBackgroundAlpha = userAlpha ?? explicitAlpha("background") ?? artPanelAlpha;
     const uploadAlphas = {
+      "--ds-art-panel-alpha": artPanelAlpha,
+      "--ds-art-bg-alpha": artBackgroundAlpha,
       "--ds-upload-panel-alpha": panelAlpha,
       "--ds-upload-bg-alpha": backgroundAlpha,
       "--ds-upload-panel-alt-alpha": panelAltAlpha,
@@ -834,7 +840,7 @@
     addPart(desired, "header", selectorNodes("header-tint"));
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
-    addPart(desired, "home", selectorNodes("home-route"));
+    addPart(desired, "home", [...selectorNodes("home-route"), ...selectorNodes("work-home-route")]);
     addPart(desired, "main", [...selectorNodes("shell-main"), ...fallbackMainNodes()]);
     addPart(desired, "project-list", selectorNodes("project-selector"));
     addPart(desired, "thread", selectorNodes("thread-surface"));
@@ -936,14 +942,18 @@
   const detectScope = () => {
     const overlay = selectorHit("overlay-menu") || selectorHit("overlay-dialog") ||
       selectorHit("overlay-popper");
+    const workHome = selectorHit("work-home-route");
     let baseState = "thread";
     if (selectorHit("settings-panel") || selectorHit("appearance-radio") ||
       stableTestidHit("theme-preview")) baseState = "settings";
-    else if (selectorHit("home-icon") || selectorHit("home-route")) baseState = "home";
+    else if (workHome || selectorHit("home-icon") || selectorHit("home-route")) baseState = "home";
     else if (!selectorHit("shell-main") && !queryAll('main, [role="main"]').length) baseState = "settings";
     const missingL1 = SELECTOR_CONTRACT.selectors
       .filter((entry) => entry.tier === "L1" && entry.required &&
-        scopeMatches(entry.scope, baseState, overlay) && !selectorHit(entry.key))
+        scopeMatches(entry.scope, baseState, overlay) && !selectorHit(entry.key)
+        // Work supplies a complete semantic home route instead of the legacy
+        // icon + ancestor pair. Other required shell/readiness checks remain.
+        && !(workHome && (entry.key === "home-icon" || entry.key === "home-route")))
       .map((entry) => entry.key);
     return {
       state: overlay ? "overlay" : baseState,
@@ -1121,7 +1131,7 @@
       attributes: true, attributeOldValue: true,
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
-        "data-app-shell-active-page", "data-codex-composer-root", "type",
+        "data-app-shell-active-page", "data-rail-home-surface", "data-codex-composer-root", "type",
         "data-mention-list-scroll-area",
       ],
     });

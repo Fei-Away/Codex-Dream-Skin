@@ -190,7 +190,7 @@ function makeFixture({
     partFixtures.composerToolbar = makeDomNode("composer-toolbar", partFixtures.composer);
     register("aside.app-shell-left-panel", partFixtures.sidebar);
     register("main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])", partFixtures.main);
-    register("header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*=\"_Header_\"])", partFixtures.header);
+    register("header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [data-app-shell-titlebar], [class*=\"_Header_\"])", partFixtures.header);
     register('[data-testid="home-icon"]', partFixtures.homeIcon);
     register('[data-feature="game-source"]', partFixtures.homeHero);
     register('[role="main"]:has([data-testid="home-icon"])', partFixtures.home);
@@ -401,6 +401,12 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.doesNotMatch(css, /(?:^|[.#\s])(?:codex-dream-skin|dream-skin-home|dream-home|dream-task)(?:[\s.#:{>]|$)|home-suggestion-list-item/);
   assert.match(css, /html\[data-dream-skin="active"\]/);
 
+  const backdropRule = css.match(/html\[data-dream-skin="active"\] \.macos-window-backdrop,\s*html\[data-dream-skin="active"\] \[data-app-shell-surface-backing\]\s*\{([^}]+)\}/);
+  assert.ok(backdropRule, "The native macOS backdrop must expose the decoded body wallpaper (#472).");
+  assert.match(backdropRule[1], /background:\s*transparent !important/);
+  assert.doesNotMatch(backdropRule[1], /(?:position|z-index|display|pointer-events|opacity)\s*:/,
+    "Fix backdrop paint without changing native layout, stacking or hit testing.");
+
   // Codex 26.924 gave Projects, Pull Requests and Customize their own
   // full-window opaque surfaces, and each one hides a different layer than
   // the other two. Every anchor below was counted on the live 26.924
@@ -463,7 +469,7 @@ export async function runRendererRuntimeTest(assetRoot) {
   // canonical CSS therefore gates on the :has()-free home-route-css alias.
   assert.match(css, /main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\):has\(\[role="main"\]\)/);
   assert.match(css, /main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\):not\(:has\(\[role="main"\]\)\)/);
-  assert.match(css, /header:is\(\.app-header-tint, \[data-app-shell-header-edge-scroll\], \[class\*=\"_Header_\"\]\)/);
+  assert.match(css, /header:is\(\.app-header-tint, \[data-app-shell-header-edge-scroll\], \[data-app-shell-titlebar\], \[class\*=\"_Header_\"\]\)/);
   // Codex 26.924 tags the route wrapper with the same attribute, so the bare
   // form would hide the thread and composer with the fade (#415).
   assert.match(css, /:is\(\.app-shell-main-content-top-fade, \[data-app-shell-main-content-top-fade\]:not\(:has\(\*\)\), \[class\*=\"_MainContentTopFade_\"\]\)/);
@@ -478,16 +484,25 @@ export async function runRendererRuntimeTest(assetRoot) {
     /:is\(\[class~="group\/application-menu-top-bar"\], \[class\*="_ApplicationMenuTopBar_"\]\)[\s\S]{0,140}background:\s*rgb\(var\(--ds-panel-rgb\) \/ var\(--ds-upload-panel-alpha, \.38\)\)/,
     "The current Windows application menu bar must use the themed acrylic surface.",
   );
-  const titlebarDecoration = css.match(/\[data-app-shell-titlebar="true"\]::after\s*\{([^}]*)\}/)?.[1];
-  assert.ok(titlebarDecoration, "The native titlebar decoration must exist");
-  assert.match(titlebarDecoration, /position:\s*fixed;/);
-  assert.match(titlebarDecoration, /position-anchor:\s*--ds-titlebar-main;/);
-  assert.match(titlebarDecoration,
-    /background: linear-gradient\(90deg, var\(--ds-titlebar-edge\), var\(--ds-titlebar-mid\) 64%, var\(--ds-titlebar-far\)\)/,
-    "The native main titlebar must paint its scrim at the window top, including full-bleed routes");
-  assert.match(titlebarDecoration, /-webkit-app-region:\s*initial;/,
-    "Electron decoration must not inherit drag: pointer-events alone cannot prevent native mouse interception");
-  assert.match(titlebarDecoration, /pointer-events:\s*none;/);
+  const sharedWallpapers = [...css.matchAll(/([^{}]+)\{([^{}]*background-image: var\(--ds-window-scrim\), var\(--dream-skin-art\)[^{}]*)\}/g)];
+  assert.equal(sharedWallpapers.length, 3, "Home, full and ambient/banner must share the viewport wallpaper");
+  for (const [, selector, declarations] of sharedWallpapers) {
+    assert.match(selector, /data-dream-art-wide="true"/);
+    assert.match(selector, /data-app-shell-active-page="false"/,
+      "Retained inactive home routes must not select the home scrim");
+    assert.match(declarations, /background-size: 100% 100%, cover/);
+    assert.match(declarations, /background-attachment: fixed/);
+    assert.match(declarations, /background-position: center, var\(--ds-art-position\)/);
+  }
+  const titlebarRules = [...css.matchAll(/([^{}]*\[data-app-shell-titlebar="true"\]::after)\s*\{([^}]*)\}/g)];
+  assert.equal(titlebarRules.length, 3);
+  for (const [, , declarations] of titlebarRules) {
+    assert.match(declarations, /content: none/,
+      "The titlebar must not double the full-bleed main's scrim");
+    assert.doesNotMatch(declarations, /position|background|pointer-events/,
+      "Removing decoration must not introduce positioning or input interception");
+  }
+  assert.doesNotMatch(css, /--ds-titlebar-|position-anchor: --ds-titlebar-main/);
   assert.doesNotMatch(css, /-webkit-app-region:\s*(?:no-drag|drag)\s*[;!]/,
     "Theme CSS must preserve native window dragging and native button hit regions");
 
@@ -508,8 +523,8 @@ export async function runRendererRuntimeTest(assetRoot) {
       "Native syntax categories must retain their distinct colors, including readable comments");
   }
   assert.match(css,
-    /\[data-app-shell-titlebar="true"\] \[data-app-shell-header-slot="start"\]\s*\{\s*background: linear-gradient\(90deg, var\(--ds-titlebar-sidebar\), var\(--ds-titlebar-edge\)\)/,
-    "The native sidebar titlebar slot must bridge into the main scrim");
+    /\[data-app-shell-titlebar="true"\] \[data-app-shell-header-slot="start"\]\s*\{\s*background:\s*transparent\s*!important;/,
+    "The native sidebar titlebar slot must reveal the shared window scrim");
   assert.doesNotMatch(css,
     /(?:^|[;{])\s*(?:color|opacity|--ds-on-accent|--ds-text|--ds-muted|--ds-theme-color-text|--ds-theme-color-muted)\s*:[^;{}]*--ds-upload-/m,
     "Uploaded background alpha must not change foreground colors or element opacity");
@@ -737,6 +752,74 @@ export async function runRendererRuntimeTest(assetRoot) {
   }
   assert.equal(home.partFixtures.main.closest('[data-app-shell-active-page="false"]'), null,
     "The original Home fixture retains legacy DOM without active-page markers.");
+
+  const workHome = makeFixture();
+  const workRouteSelector = '[data-rail-home-surface="home"] main[data-app-shell-main-surface] [role="main"]';
+  const workQuery = workHome.document.querySelectorAll;
+  workHome.document.body.setAttribute("data-rail-home-surface", "home");
+  workHome.document.querySelectorAll = (selector) => {
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return workHome.document.body.getAttribute("data-rail-home-surface") === "home"
+      ? [workHome.partFixtures.home] : [];
+    return workQuery(selector);
+  };
+  vm.runInNewContext(workHome.payloadFor(), workHome.context);
+  const workState = workHome.window.__CODEX_DREAM_SKIN_STATE__;
+  assert.equal(workState.scope.baseState, "home");
+  assert.equal(workState.scope.level, "L1");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), "home");
+  const switchWorkRouteAttribute = (value) => {
+    const target = workHome.document.body;
+    const attributeName = "data-rail-home-surface";
+    const oldValue = target.getAttribute(attributeName);
+    if (value === null) target.removeAttribute(attributeName);
+    else target.setAttribute(attributeName, value);
+    // Deliver only mutations the real observer subscribed to. Direct ensure()
+    // would hide a missing attributeFilter entry during DOM-reusing navigation.
+    for (const observer of workHome.observers) {
+      if (observer.observations.some(({ target: observed, options }) =>
+        options.attributes && (observed === target || options.subtree && observed.contains(target))
+        && (!options.attributeFilter || options.attributeFilter.includes(attributeName)))) {
+        observer.callback([{ type: "attributes", attributeName, oldValue, target }]);
+      }
+    }
+    workHome.flushTimers(80);
+  };
+  switchWorkRouteAttribute(null);
+  assert.equal(workState.scope.baseState, "thread",
+    "Removing the modern home anchor must restore thread scope");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), null);
+
+  switchWorkRouteAttribute("home");
+  assert.equal(workState.scope.baseState, "home",
+    "Attribute-only Work navigation must restore home scope without rebuilding the DOM");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), "home");
+  assert.equal(workState.metrics.routePasses, 3);
+  workHome.document.querySelectorAll = (selector) => {
+    if (selector.startsWith("header:is(")) return [];
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return [workHome.partFixtures.home];
+    return workQuery(selector);
+  };
+  workState.ensure({ scope: true, parts: true });
+  assert.equal(workState.scope.level, "L0",
+    "Modern Home must still fail readiness when a required header is absent");
+  assert.ok(workState.scope.missingL1.includes("header-tint"));
+
+  const cachedWork = makeFixture({ cachedPages: true });
+  const cachedWorkQuery = cachedWork.document.querySelectorAll;
+  cachedWork.document.querySelectorAll = (selector) => {
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return [cachedWork.partFixtures.home];
+    return cachedWorkQuery(selector);
+  };
+  vm.runInNewContext(cachedWork.payloadFor(), cachedWork.context);
+  assert.equal(cachedWork.window.__CODEX_DREAM_SKIN_STATE__.scope.baseState, "thread",
+    "Retained inactive Work Home must not override the active conversation");
+  assert.equal(cachedWork.partFixtures.home.getAttribute("data-ds-part"), null);
 
   const cached = makeFixture({ cachedPages: true });
   vm.runInNewContext(cached.payloadFor(), cached.context);
@@ -1101,12 +1184,18 @@ export async function runRendererRuntimeTest(assetRoot) {
     vm.runInNewContext(legacyAlpha.payloadFor(theme), legacyAlpha.context);
     assert.equal(legacyAlpha.attrs.get("data-dream-upload-alpha"), "true");
     for (const name of alphaNames) assert.equal(legacyAlpha.rootStyle.values.get(name), "0.7");
+    for (const name of ["--ds-art-bg-alpha", "--ds-art-panel-alpha"]) {
+      assert.equal(legacyAlpha.rootStyle.values.has(name), false,
+        "Implicit surface defaults must not flatten authored wallpaper gradients");
+    }
   }
   const specificAlpha = makeFixture();
   vm.runInNewContext(specificAlpha.payloadFor({ colorMode: "explicit", colors: {
     panel: "#1e1e1e55", background: "#0000", panelAlt: "rgba(40, 40, 40, 1)",
   } }), specificAlpha.context);
   assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-bg-alpha"), "0");
+  assert.equal(specificAlpha.rootStyle.values.get("--ds-art-bg-alpha"), "0");
+  assert.equal(Number(specificAlpha.rootStyle.values.get("--ds-art-panel-alpha")), 85 / 255);
   assert.equal(specificAlpha.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "1");
   specificAlpha.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
   assert.equal(specificAlpha.attrs.has("data-dream-upload-alpha"), false);
@@ -1196,7 +1285,7 @@ export async function runRendererRuntimeTest(assetRoot) {
       panel: "#1e1e1e55", background: "#0000", panelAlt: "rgba(40, 40, 40, 1)",
       text: "#fafafa",
     } }), custom.context);
-    for (const name of alphaNames) assert.equal(Number(custom.rootStyle.values.get(name)), (100 - transparency) / 100);
+    for (const name of [...alphaNames, "--ds-art-bg-alpha", "--ds-art-panel-alpha"]) assert.equal(Number(custom.rootStyle.values.get(name)), (100 - transparency) / 100);
     assert.equal(custom.rootStyle.values.get("--ds-user-surface-alpha"), String((100 - transparency) / 100));
     assert.equal(custom.rootStyle.values.get("--ds-theme-surface-opacity"), "1");
     assert.equal(custom.rootStyle.values.get("--ds-theme-color-text"), "#fafafa");
