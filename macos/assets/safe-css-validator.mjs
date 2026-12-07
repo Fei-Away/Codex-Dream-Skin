@@ -540,6 +540,9 @@ function compileRuntimeCss(parsed) {
     const runtimeDeclarations = [];
     for (const declaration of declarations) {
       runtimeDeclarations.push(declaration);
+      if (part === "dialog" && declaration.property === "backdrop-filter") {
+        runtimeDeclarations.push({ property: "--ds-community-dialog-backdrop-filter", value: declaration.value });
+      }
       if (
         declaration.property === "background-color"
         && CORE_BACKGROUND_IMAGE_PARTS.has(part)
