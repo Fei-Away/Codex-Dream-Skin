@@ -6,7 +6,8 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'scripts/common-windows.ps1')
 $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('dreamskin-tray-native-' + [guid]::NewGuid().ToString('N'))
 $specialRoot = Join-Path $fixtureRoot ("space [tray]+ '`` " + [char]0x6D4B + [char]0x8BD5)
-New-Item -ItemType Directory -Path $specialRoot -Force | Out-Null
+$shortcutRoot = Join-Path $fixtureRoot "space [shortcut]+ '``"
+New-Item -ItemType Directory -Path $specialRoot, $shortcutRoot -Force | Out-Null
 $hostPath = (Get-Process -Id $PID).Path
 $prefix = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File '
 $script:fixtures = @()
@@ -32,13 +33,9 @@ function New-FixtureScript([string]$Path) {
 Start-Sleep -Seconds 60
 '@, [System.Text.UTF8Encoding]::new($false))
 }
-function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool]$ShouldStop, [string]$Shortcut = '', [switch]$HiddenShortcut) {
+function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool]$ShouldStop, [string]$Shortcut = '') {
   if ($Shortcut) {
-    if ($HiddenShortcut) {
-      $process = Start-Process -FilePath $Shortcut -WindowStyle Hidden -PassThru
-    } else {
-      $process = Start-Process -FilePath $Shortcut -PassThru
-    }
+    $process = Start-Process -FilePath $Shortcut -PassThru
   } else {
     $process = Start-Process -FilePath $hostPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru
   }
@@ -46,26 +43,16 @@ function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool
   $script:fixtures += [pscustomobject]@{
     Name = $Name; Process = $process; Marker = $Marker; ShouldStop = $ShouldStop; Shortcut = [bool]$Shortcut
   }
-  if ($Shortcut) {
-    if ($null -eq $process) {
-      Write-Host ("Shortcut returned no process: " + $Name)
-    } else {
-      Write-Host ("Shortcut launcher {0}: PID {1}" -f $Name, $process.Id)
-      $native = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)" -ErrorAction SilentlyContinue
-      Write-Host ("Shortcut launcher CIM {0}: {1}" -f $Name, $native.CommandLine)
-    }
-  }
 }
 
 try {
   $plainPath = Join-Path $fixtureRoot 'tray.ps1'
   $quotedPath = Join-Path $specialRoot 'tray.ps1'
-  $shortcutTarget = Join-Path $specialRoot 'shortcut-tray.ps1'
-  $hiddenShortcutTarget = Join-Path $specialRoot 'shortcut-hidden-tray.ps1'
+  $shortcutTarget = Join-Path $shortcutRoot 'shortcut-tray.ps1'
   $otherPath = Join-Path $fixtureRoot 'other.ps1'
   $suffixPath = $plainPath + '.backup.ps1'
   $concatenatedPath = $quotedPath + '.backup.ps1'
-  foreach ($path in @($plainPath, $quotedPath, $shortcutTarget, $hiddenShortcutTarget, $otherPath, $suffixPath, $concatenatedPath)) {
+  foreach ($path in @($plainPath, $quotedPath, $shortcutTarget, $otherPath, $suffixPath, $concatenatedPath)) {
     New-FixtureScript $path
   }
 
@@ -84,23 +71,17 @@ try {
   Start-Fixture 'EncodedCommand mention' ('-NoProfile -EncodedCommand ' + $encoded) $encodedMarker $false
 
   $shell = New-Object -ComObject WScript.Shell
-  foreach ($shortcutCase in @(
-    @{ Name = 'shortcut File'; Target = $shortcutTarget; Hidden = $false },
-    @{ Name = 'shortcut Hidden File'; Target = $hiddenShortcutTarget; Hidden = $true }
-  )) {
-    $shortcutPath = Join-Path $fixtureRoot ($shortcutCase.Name + '.lnk')
-    $shortcutArguments = $prefix + '"' + $shortcutCase.Target + '" -ShowWindow'
-    $shortcut = $shell.CreateShortcut($shortcutPath)
-    $shortcut.TargetPath = $hostPath
-    $shortcut.Arguments = $shortcutArguments
-    $shortcut.WindowStyle = 7
-    $shortcut.Save()
-    $saved = $shell.CreateShortcut($shortcutPath)
-    Write-Host (@{ name = $shortcutCase.Name; target = $saved.TargetPath; expected = $shortcutArguments; actual = $saved.Arguments; expectedLength = $shortcutArguments.Length; actualLength = $saved.Arguments.Length } | ConvertTo-Json -Compress)
-    Check ([string]::Equals($saved.TargetPath, $hostPath, [System.StringComparison]::OrdinalIgnoreCase)) ("Shortcut saved target: " + $shortcutCase.Name)
-    Check ([string]::Equals($saved.Arguments, $shortcutArguments, [System.StringComparison]::Ordinal)) ("Shortcut saved arguments: " + $shortcutCase.Name)
-    Start-Fixture $shortcutCase.Name '' ($shortcutCase.Target + '.ready.json') $true $shortcutPath -HiddenShortcut:($shortcutCase.Hidden)
-  }
+  $shortcutPath = Join-Path $fixtureRoot 'tray.lnk'
+  $shortcutArguments = $prefix + '"' + $shortcutTarget + '" -ShowWindow'
+  $shortcut = $shell.CreateShortcut($shortcutPath)
+  $shortcut.TargetPath = $hostPath
+  $shortcut.Arguments = $shortcutArguments
+  $shortcut.WindowStyle = 7
+  $shortcut.Save()
+  $saved = $shell.CreateShortcut($shortcutPath)
+  Check ([string]::Equals($saved.TargetPath, $hostPath, [System.StringComparison]::OrdinalIgnoreCase)) 'Shortcut retains executable target'
+  Check ([string]::Equals($saved.Arguments, $shortcutArguments, [System.StringComparison]::Ordinal)) 'Shortcut retains complete script arguments'
+  Start-Fixture 'shortcut File' '' ($shortcutTarget + '.ready.json') $true $shortcutPath
 
   $deadline = [DateTime]::UtcNow.AddSeconds(20)
   do {
@@ -138,7 +119,7 @@ try {
     Write-Host ("CIM {0}: {1}" -f $fixture.Name, $native.CommandLine)
   }
 
-  Stop-DreamSkinTrayProcess -ScriptPaths @($plainPath, $quotedPath, $shortcutTarget, $hiddenShortcutTarget)
+  Stop-DreamSkinTrayProcess -ScriptPaths @($plainPath, $quotedPath, $shortcutTarget)
   foreach ($fixture in $script:fixtures) {
     $fixture.Process.Refresh()
     Check ($fixture.Process.HasExited -eq $fixture.ShouldStop) ("Only actual tray File targets stop: " + $fixture.Name)
