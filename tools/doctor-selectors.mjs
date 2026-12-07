@@ -25,18 +25,23 @@ export function selectorMatchesScope(scope, state) {
 export function gradeDoctorResult(contract, pageResult) {
   const counts = new Map(pageResult.probes.map((probe) => [probe.key, probe]));
   const state = { baseState: pageResult.baseState, overlay: pageResult.overlay };
+  const workHome = state.baseState === "home" && counts.get("work-home-route")?.count > 0;
   const tiers = { L1: [], L2: [] };
   for (const selector of contract.selectors) {
     if (!selectorMatchesScope(selector.scope, state)) continue;
     const probe = counts.get(selector.key) || { count: 0, error: "not evaluated" };
     const configScoped = /(?:^|\s)config(?:\s|$)/i.test(selector.scope || "");
-    const status = probe.error ? "error" : probe.count > 0 ? "ok" : configScoped ? "miss(config)" : "miss";
+    const satisfiedBy = workHome && !probe.error &&
+      (selector.key === "home-icon" || selector.key === "home-route") && !probe.count
+      ? "work-home-route" : null;
+    const status = probe.error ? "error" : probe.count > 0 || satisfiedBy ? "ok" : configScoped ? "miss(config)" : "miss";
     if (tiers[selector.tier]) tiers[selector.tier].push({
       key: selector.key,
       status,
       count: probe.count || 0,
       required: Boolean(selector.required),
       error: probe.error || null,
+      ...(satisfiedBy ? { satisfiedBy } : {}),
     });
   }
   const pass = tiers.L1.every((probe) => !probe.required || probe.status === "ok");
@@ -66,13 +71,15 @@ export function formatDoctorResult(result) {
 }
 
 function pageDoctor(selectors, stableTestids = []) {
+  const activeNodes = (selector) => [...document.querySelectorAll(selector)]
+    .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
   const byKey = new Map(selectors.map((probe) => [probe.key, probe]));
   const evaluated = new Map();
   const evaluate = function (probe) {
     if (evaluated.has(probe.key)) return evaluated.get(probe.key);
     let result;
     try {
-      result = { key: probe.key, count: document.querySelectorAll(probe.selector).length };
+      result = { key: probe.key, count: activeNodes(probe.selector).length };
     } catch (error) {
       result = { key: probe.key, count: 0, error: String((error && error.message) || error).slice(0, 160) };
     }
@@ -86,7 +93,7 @@ function pageDoctor(selectors, stableTestids = []) {
   const stableTestidCount = function (testid) {
     if (!testid || !stableTestids.includes(testid)) return 0;
     const selector = `[data-testid="${testid}"]`;
-    try { return document.querySelectorAll(selector).length; } catch { return 0; }
+    try { return activeNodes(selector).length; } catch { return 0; }
   };
   // These probes are the small state-classification set.  Once the base route
   // and overlay state are known, every remaining selector is evaluated only if
@@ -97,7 +104,7 @@ function pageDoctor(selectors, stableTestids = []) {
   let baseState = "thread";
   if (count("settings-panel") > 0 || count("appearance-radio") > 0 ||
     stableTestidCount("theme-preview") > 0) baseState = "settings";
-  else if (count("home-icon") > 0 || count("home-route") > 0) baseState = "home";
+  else if (count("work-home-route") > 0 || count("home-icon") > 0 || count("home-route") > 0) baseState = "home";
   else if (count("shell-main") === 0) baseState = "settings";
 
   const activeScopes = new Set([baseState]);
