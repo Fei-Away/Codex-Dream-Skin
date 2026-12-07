@@ -10,6 +10,7 @@ New-Item -ItemType Directory -Path $specialRoot -Force | Out-Null
 $hostPath = (Get-Process -Id $PID).Path
 $prefix = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File '
 $script:fixtures = @()
+$shortcutLaunchers = @()
 $passes = 0
 
 function Check([bool]$Condition, [string]$Name) {
@@ -37,9 +38,9 @@ function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool
   } else {
     $process = Start-Process -FilePath $hostPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru
   }
-  if ($null -eq $process) { throw "Native fixture returned no process: $Name" }
+  if ($null -eq $process -and -not $Shortcut) { throw "Native fixture returned no process: $Name" }
   $script:fixtures += [pscustomobject]@{
-    Name = $Name; Process = $process; Marker = $Marker; ShouldStop = $ShouldStop
+    Name = $Name; Process = $process; Marker = $Marker; ShouldStop = $ShouldStop; Shortcut = [bool]$Shortcut
   }
 }
 
@@ -82,14 +83,21 @@ try {
     $pending = @($script:fixtures | Where-Object { -not (Test-Path -LiteralPath $_.Marker -PathType Leaf) })
     if ($pending.Count -eq 0) { break }
     foreach ($fixture in $pending) {
-      if ($fixture.Process.HasExited) { throw "Native fixture exited before readiness: $($fixture.Name)" }
+      if (-not $fixture.Shortcut -and $fixture.Process.HasExited) {
+        throw "Native fixture exited before readiness: $($fixture.Name), exit $($fixture.Process.ExitCode)"
+      }
     }
     Start-Sleep -Milliseconds 50
   } while ([DateTime]::UtcNow -lt $deadline)
-  Check ($pending.Count -eq 0) 'All native fixtures reached their intended entry points'
+  Check ($pending.Count -eq 0) ('All native fixtures reached their intended entry points; pending: ' + (($pending | ForEach-Object { $_.Name }) -join ', '))
 
   foreach ($fixture in $script:fixtures) {
     $ready = [System.IO.File]::ReadAllText($fixture.Marker) | ConvertFrom-Json
+    if ($fixture.Shortcut) {
+      if ($null -ne $fixture.Process) { $shortcutLaunchers += $fixture.Process }
+      $fixture.Process = Get-Process -Id $ready.pid -ErrorAction Stop
+      Check ([string]::Equals($fixture.Process.Path, $hostPath, [System.StringComparison]::OrdinalIgnoreCase)) 'Shortcut marker identifies the expected PowerShell executable'
+    }
     Check ($ready.pid -eq $fixture.Process.Id) ("Marker identifies owned process: " + $fixture.Name)
     if ($fixture.ShouldStop) {
       Check ($ready.script -eq $fixture.Marker.Substring(0, $fixture.Marker.Length - '.ready.json'.Length)) ("File entry point: " + $fixture.Name)
@@ -109,11 +117,16 @@ try {
 } finally {
   foreach ($fixture in $script:fixtures) {
     try {
-      if (-not $fixture.Process.HasExited) {
+      if ($null -ne $fixture.Process -and -not $fixture.Process.HasExited) {
         $fixture.Process.Kill()
         [void]$fixture.Process.WaitForExit(5000)
       }
-    } finally { $fixture.Process.Dispose() }
+    } finally { if ($null -ne $fixture.Process) { $fixture.Process.Dispose() } }
+  }
+  foreach ($launcher in $shortcutLaunchers) {
+    try {
+      if (-not $launcher.HasExited) { $launcher.Kill(); [void]$launcher.WaitForExit(5000) }
+    } finally { $launcher.Dispose() }
   }
   Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
