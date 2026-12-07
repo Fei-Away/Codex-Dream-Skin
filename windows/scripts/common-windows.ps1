@@ -1374,6 +1374,12 @@ function Read-DreamSkinState {
       -not (Test-DreamSkinBrowserId -Value "$($state.browserId)")) {
       throw 'State browser ID is invalid.'
     }
+    if ($properties -contains 'injectorStartedAt' -and $state.injectorStartedAt -is [datetime]) {
+      if ($state.injectorStartedAt.Kind -eq [DateTimeKind]::Unspecified) {
+        throw 'State injector start time has no time zone.'
+      }
+      $state.injectorStartedAt = $state.injectorStartedAt.ToUniversalTime().ToString('o')
+    }
     return $state
   } catch {
     throw "Dream Skin state is unreadable; it was preserved for inspection: $Path"
