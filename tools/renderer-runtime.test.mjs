@@ -322,9 +322,14 @@ function makeFixture({
     return template
       .replace("__DREAM_SKIN_CSS_JSON__", JSON.stringify(cssText))
       .replace("__DREAM_SKIN_ART_JSON__", JSON.stringify("data:image/png;base64,AA=="))
-      .replace("__DREAM_SKIN_THEME_JSON__", JSON.stringify({ id: "fixture", appearance: "auto", ...theme }))
+      .replace("__DREAM_SKIN_THEME_JSON__", JSON.stringify({
+        id: "fixture", appearance: "auto",
+        ...(cssText.startsWith("@layer dreamskin-community {\n") ? { communityCssOffset: 0 } : {}),
+        ...theme,
+      }))
       .replace("__DREAM_SKIN_VERSION_JSON__", JSON.stringify("test"))
       .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", JSON.stringify("css-rev"))
+      .replace("__DREAM_SKIN_APPEARANCE_PRESETS_JSON__", () => JSON.stringify(fixture.appearancePresets))
       .replace("__DREAM_SKIN_PAYLOAD_REVISION_JSON__", JSON.stringify("payload-rev"));
   };
   const flushTimers = (maximumDelay = Infinity) => {
@@ -384,6 +389,7 @@ export async function runRendererRuntimeTest(assetRoot) {
   const template = await fs.readFile(path.join(assetRoot, "renderer-inject.js"), "utf8");
   const css = await fs.readFile(path.join(assetRoot, "dream-skin.css"), "utf8");
   fixture.template = template;
+  fixture.appearancePresets = JSON.parse(await fs.readFile(path.join(assetRoot, "appearance-presets.json"), "utf8"));
 
   assert.match(template, /adoptedStyleSheets/);
   assert.match(template, /CSSStyleSheet/);
@@ -898,6 +904,11 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(bridgedComposer.window.__CODEX_DREAM_SKIN_STATE__.cleanup(), true);
   assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyValue("border-color"), "red");
   assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyPriority("border-width"), "important");
+  vm.runInNewContext(bridgedComposer.payloadFor({ userAppearanceOverrides: { borderOpacity: 0 } }, composerBridgeCss), bridgedComposer.context);
+  assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyValue("border-color"), "var(--ds-line)");
+  assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyValue("border-width"), "var(--ds-community-composer-border-width)");
+  bridgedComposer.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
+  assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyValue("border-color"), "red");
 
   const petOverlay = makeFixture({ nativeAppearance: "dark", initialRoute: "/avatar-overlay" });
   vm.runInNewContext(petOverlay.payloadFor(), petOverlay.context);
@@ -1298,6 +1309,92 @@ export async function runRendererRuntimeTest(assetRoot) {
     const custom = makeFixture();
     vm.runInNewContext(custom.payloadFor({ userTransparency: invalid }), custom.context);
     assert.equal(custom.rootStyle.values.get("--ds-upload-panel-alpha"), "0.7");
+  }
+
+  const trailingCss = makeFixture();
+  vm.runInNewContext(trailingCss.payloadFor({}, `${communityCss}
+html[data-dream-skin="active"] .builtin {
+  background-color: #fedcba !important;
+}`), trailingCss.context);
+  assert.ok(trailingCss.document.adoptedStyleSheets[0].text.includes("background-color: #fedcba !important;"));
+  const builtinPrefix = '@layer dreamskin-community {\n  .builtin {\n    background-color: #fedcba !important;\n  }\n}\n';
+  const isolatedCommunity = makeFixture();
+  vm.runInNewContext(isolatedCommunity.payloadFor({ communityCssOffset: builtinPrefix.length }, builtinPrefix + communityCss), isolatedCommunity.context);
+  assert.ok(isolatedCommunity.document.adoptedStyleSheets[0].text.includes("background-color: #fedcba !important;"));
+  assert.ok(isolatedCommunity.document.adoptedStyleSheets[0].text.includes("rgb(from #123456"));
+
+  const untouched = makeFixture();
+  vm.runInNewContext(untouched.payloadFor({ userTransparency: 60 }), untouched.context);
+  assert.equal(untouched.attrs.has("data-dream-appearance"), false);
+  assert.equal(untouched.rootStyle.values.has("--ds-sidebar-alpha"), false);
+  assert.equal(untouched.rootStyle.values.get("--ds-upload-panel-alpha"), "0.4");
+  const focusPredicate = makeFixture();
+  vm.runInNewContext(focusPredicate.payloadFor({}, 'html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]:has([data-ds-part="composer"]:focus-within) { color: red; }'), focusPredicate.context);
+  assert.ok(focusPredicate.document.adoptedStyleSheets[0].text.includes(':has([data-ds-part="composer"]:focus-within)'));
+  assert.equal(focusPredicate.window.__CODEX_DREAM_SKIN_STATE__.metrics.predicatePasses, 0);
+  for (const amount of [0, 30, 60, 100]) {
+    const regional = makeFixture();
+    vm.runInNewContext(regional.payloadFor({
+      userTransparency: 60,
+      userSurfaceTransparency: { sidebar: amount, message: amount, composer: amount },
+    }), regional.context);
+    for (const region of ["sidebar", "message", "composer", "message-focused", "composer-focused"]) {
+      assert.equal(Number(regional.rootStyle.values.get(`--ds-${region}-alpha`)), (100 - amount) / 100);
+    }
+    assert.equal(regional.rootStyle.values.get("--ds-upload-bg-alpha"), "0.4");
+    assert.equal(regional.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "0.4");
+    vm.runInNewContext(regional.payloadFor({}), regional.context);
+    assert.equal(regional.attrs.has("data-dream-appearance"), false);
+    for (const region of ["sidebar", "message", "composer", "message-focused", "composer-focused"]) {
+      assert.equal(regional.rootStyle.values.has(`--ds-${region}-alpha`), false);
+    }
+  }
+  const focusedOnly = makeFixture();
+  vm.runInNewContext(focusedOnly.payloadFor({
+    userSurfaceTransparency: { messageFocused: 100, composerFocused: 0 },
+  }), focusedOnly.context);
+  assert.equal(focusedOnly.rootStyle.values.has("--ds-message-alpha"), false);
+  assert.equal(focusedOnly.rootStyle.values.has("--ds-composer-alpha"), false);
+  assert.equal(focusedOnly.rootStyle.values.get("--ds-message-focused-alpha"), "0");
+  assert.equal(focusedOnly.rootStyle.values.get("--ds-composer-focused-alpha"), "1");
+  const inherited = makeFixture();
+  vm.runInNewContext(inherited.payloadFor({
+    followTheme: true, userTransparency: 90, userSurfaceTransparency: { sidebar: 100 },
+    colors: { panel: "rgba(30,30,30,.4)", background: "rgba(40,40,40,.2)" },
+  }), inherited.context);
+  assert.equal(inherited.rootStyle.values.get("--ds-upload-panel-alpha"), "0.4");
+  assert.equal(inherited.rootStyle.values.get("--ds-upload-bg-alpha"), "0.2");
+  assert.equal(inherited.rootStyle.values.has("--ds-sidebar-alpha"), false);
+  const disabled = makeFixture();
+  vm.runInNewContext(disabled.payloadFor({
+    transparencyEnabled: false, followTheme: true, userTransparency: 100,
+    userSurfaceTransparency: { composer: 100 },
+    userAppearanceOverrides: { menuTransparency: 100, menuBlur: 0 },
+  }), disabled.context);
+  for (const name of [...alphaNames, "--ds-sidebar-alpha", "--ds-message-alpha", "--ds-composer-alpha", "--ds-menu-override-alpha"]) {
+    assert.equal(disabled.rootStyle.values.get(name), "1");
+  }
+  assert.equal(disabled.rootStyle.values.get("--ds-menu-override-blur"), "none");
+  for (const [id, preset] of Object.entries(fixture.appearancePresets)) {
+    const selected = makeFixture();
+    vm.runInNewContext(selected.payloadFor({ userAppearancePreset: id }), selected.context);
+    assert.equal(Number(selected.rootStyle.values.get("--ds-upload-panel-alpha")), (100 - preset.transparency) / 100);
+    assert.equal(selected.attrs.get("data-dream-shell"), preset.appearanceOverrides.shell);
+    assert.equal(selected.rootStyle.values.get("--ds-text"), preset.appearanceOverrides.textColor);
+    assert.equal(Number(selected.rootStyle.values.get("--ds-composer-alpha")), (100 - preset.surfaceTransparency.composer) / 100);
+    vm.runInNewContext(selected.payloadFor({
+      userAppearancePreset: id, userAppearancePresetEditable: true,
+      userAppearanceOverrides: { composerBlur: 0, menuBlur: 0, overlayOpacity: 0, shell: "light" },
+    }), selected.context);
+    assert.equal(selected.rootStyle.values.has("--ds-composer-alpha"), false);
+    assert.equal(selected.rootStyle.values.get("--ds-upload-panel-alpha"), "0.7");
+    assert.equal(selected.rootStyle.values.get("--ds-composer-override-blur"), "none");
+    assert.equal(selected.rootStyle.values.get("--ds-menu-override-blur"), "none");
+    assert.equal(selected.rootStyle.values.get("--ds-wallpaper-overlay"), "rgb(0 0 0 / 0)");
+    assert.equal(selected.attrs.get("data-dream-shell"), "light");
+    selected.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
+    assert.equal(selected.attrs.has("data-dream-appearance"), false);
+    assert.equal([...selected.rootStyle.values.keys()].filter((name) => name.startsWith("--ds-")).length, 0);
   }
 
   for (const nativeTheme of ["dark", "light"]) {
