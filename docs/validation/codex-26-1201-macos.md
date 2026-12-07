@@ -230,3 +230,52 @@ must run in the candidate PR CI; no local Windows execution is claimed.
 Release remains gated on CI and the outstanding native interaction smoke.
 Issues #453/#473 are closure candidates only after delivery; #472 needs the
 reporter's environment retest, and #448 remains unconfirmed.
+
+## Release acceptance follow-up — 2026-12-07
+
+The following results supersede the CI and native-interaction gaps recorded
+above. Candidate commit `04abd251eec203190654171e5468497e3270e151` passed all
+four CI jobs, including Windows PowerShell 5.1/7, native theme manager and
+installer checks, full-Xcode Swift tests and the universal DMG build/mount
+checks. Downloaded CI artifacts were checked against artifact/build digests;
+the mounted macOS runtime assets match the candidate source.
+
+On Windows 11, the CI Setup's SHA-256 was checked again after transfer to the
+test machine. Testing used the official Store `OpenAI.Codex` package
+`26.1201.5006.0`. Native installation and launch succeeded. The native ZIP
+picker imported a compatible community pack without switching the active
+theme; selecting it from Saved Themes then changed the real renderer. The
+native opacity slider was exercised at 0%, 100% and Follow Theme, with visible
+changes. The community website's actual one-click button completed browser
+protocol authorization, native confirmation, theme application and the native
+success message. Independent installed verification reported L1, visible,
+the expected theme and `pass: true`, without document overflow.
+
+A real conversation received a response through the configured provider.
+Composer input/clearing, native side-pane opening, returning to New Chat and
+reopening the conversation through the sidebar worked. Independent thread
+verification reported L1, visible and `pass: true`. Native Full Restore
+returned Codex to its official appearance, preserved the conversation, removed
+the Dream Skin session state and closed the saved port (9335, zero listeners).
+Reapplying through the installed launcher and native restart confirmation
+restored the saved theme, retained authentication and reported a verified
+loopback session. Cloud desktop hibernation temporarily interrupted that
+reapply test; it completed after wake-up, without a product change.
+
+The maintainer explicitly reported completing macOS native manual testing,
+covering the menu/ZIP/switch/slider acceptance gap. This is user-reported
+acceptance, distinct from the agent's earlier script-based renderer checks.
+Private captures remain excluded from Git. These results validate the tested
+candidate; final v1.5.22 packages must still be built from the release tag,
+checked for version/payload consistency and verified publicly downloadable.
+The original #472 environment and #448 discovery failure remain unconfirmed.
+
+For v1.5.22 preparation, all 184 portable tests, shared synchronization,
+selector provenance, both payload checks and six-source version checks pass.
+The local universal v1.5.22 DMG builds, mounts and passes its bundle checks.
+A visible one-shot v1.5.22 injection passes on the installed theme. The local
+shell suite reaches its final Doctor check and exits 2: the existing installed
+v1.5.21 watcher has reapplied its older payload, and the observed renderer is
+hidden. The verifier correctly rejects both differences; this is not a passing
+full local shell run. No assertion or test was disabled. Exact-version shell,
+Swift and PowerShell checks must pass in the release PR CI before merge.
