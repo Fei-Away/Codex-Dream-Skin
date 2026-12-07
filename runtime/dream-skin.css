@@ -1719,6 +1719,17 @@ html[data-dream-skin="active"][data-dream-upload-alpha="true"]
   :is([role="menu"], [data-ds-part="dialog"], [data-composer-overlay-floating-ui="true"] > :has(> [data-mention-list-scroll-area])) {
   backdrop-filter: blur(24px) !important;
 }
+@layer dreamskin-community {
+  html[data-dream-skin="active"] [data-ds-part="dialog"][popover]:has(> [data-anchor-positioning]) {
+    backdrop-filter: none !important;
+  }
+}
+html[data-dream-skin="active"] [data-ds-part="dialog"][popover] > [data-anchor-positioning] {
+  backdrop-filter: var(--ds-community-dialog-backdrop-filter, none) !important;
+}
+html[data-dream-skin="active"][data-dream-upload-alpha="true"] [data-ds-part="dialog"][popover] > [data-anchor-positioning] {
+  backdrop-filter: var(--ds-community-dialog-backdrop-filter, blur(24px)) !important;
+}
 html[data-dream-skin="active"] [data-markdown-copy="code-block"] > [data-markdown-copy="exclude"] {
   background: transparent !important;
   color: var(--ds-text) !important;
