@@ -32,9 +32,13 @@ function New-FixtureScript([string]$Path) {
 Start-Sleep -Seconds 60
 '@, [System.Text.UTF8Encoding]::new($false))
 }
-function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool]$ShouldStop, [string]$Shortcut = '') {
+function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool]$ShouldStop, [string]$Shortcut = '', [switch]$HiddenShortcut) {
   if ($Shortcut) {
-    $process = Start-Process -FilePath $Shortcut -PassThru
+    if ($HiddenShortcut) {
+      $process = Start-Process -FilePath $Shortcut -WindowStyle Hidden -PassThru
+    } else {
+      $process = Start-Process -FilePath $Shortcut -PassThru
+    }
   } else {
     $process = Start-Process -FilePath $hostPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru
   }
@@ -42,16 +46,26 @@ function Start-Fixture([string]$Name, [string]$Arguments, [string]$Marker, [bool
   $script:fixtures += [pscustomobject]@{
     Name = $Name; Process = $process; Marker = $Marker; ShouldStop = $ShouldStop; Shortcut = [bool]$Shortcut
   }
+  if ($Shortcut) {
+    if ($null -eq $process) {
+      Write-Host ("Shortcut returned no process: " + $Name)
+    } else {
+      Write-Host ("Shortcut launcher {0}: PID {1}" -f $Name, $process.Id)
+      $native = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)" -ErrorAction SilentlyContinue
+      Write-Host ("Shortcut launcher CIM {0}: {1}" -f $Name, $native.CommandLine)
+    }
+  }
 }
 
 try {
   $plainPath = Join-Path $fixtureRoot 'tray.ps1'
   $quotedPath = Join-Path $specialRoot 'tray.ps1'
   $shortcutTarget = Join-Path $specialRoot 'shortcut-tray.ps1'
+  $hiddenShortcutTarget = Join-Path $specialRoot 'shortcut-hidden-tray.ps1'
   $otherPath = Join-Path $fixtureRoot 'other.ps1'
   $suffixPath = $plainPath + '.backup.ps1'
   $concatenatedPath = $quotedPath + '.backup.ps1'
-  foreach ($path in @($plainPath, $quotedPath, $shortcutTarget, $otherPath, $suffixPath, $concatenatedPath)) {
+  foreach ($path in @($plainPath, $quotedPath, $shortcutTarget, $hiddenShortcutTarget, $otherPath, $suffixPath, $concatenatedPath)) {
     New-FixtureScript $path
   }
 
@@ -70,13 +84,23 @@ try {
   Start-Fixture 'EncodedCommand mention' ('-NoProfile -EncodedCommand ' + $encoded) $encodedMarker $false
 
   $shell = New-Object -ComObject WScript.Shell
-  $shortcutPath = Join-Path $fixtureRoot 'tray.lnk'
-  $shortcut = $shell.CreateShortcut($shortcutPath)
-  $shortcut.TargetPath = $hostPath
-  $shortcut.Arguments = $prefix + '"' + $shortcutTarget + '" -ShowWindow'
-  $shortcut.WindowStyle = 7
-  $shortcut.Save()
-  Start-Fixture 'shortcut File' '' ($shortcutTarget + '.ready.json') $true $shortcutPath
+  foreach ($shortcutCase in @(
+    @{ Name = 'shortcut File'; Target = $shortcutTarget; Hidden = $false },
+    @{ Name = 'shortcut Hidden File'; Target = $hiddenShortcutTarget; Hidden = $true }
+  )) {
+    $shortcutPath = Join-Path $fixtureRoot ($shortcutCase.Name + '.lnk')
+    $shortcutArguments = $prefix + '"' + $shortcutCase.Target + '" -ShowWindow'
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = $hostPath
+    $shortcut.Arguments = $shortcutArguments
+    $shortcut.WindowStyle = 7
+    $shortcut.Save()
+    $saved = $shell.CreateShortcut($shortcutPath)
+    Check ([string]::Equals($saved.TargetPath, $hostPath, [System.StringComparison]::OrdinalIgnoreCase)) ("Shortcut saved target: " + $shortcutCase.Name)
+    Check ([string]::Equals($saved.Arguments, $shortcutArguments, [System.StringComparison]::Ordinal)) ("Shortcut saved arguments: " + $shortcutCase.Name)
+    Write-Host (@{ name = $shortcutCase.Name; target = $saved.TargetPath; arguments = $saved.Arguments; length = $saved.Arguments.Length } | ConvertTo-Json -Compress)
+    Start-Fixture $shortcutCase.Name '' ($shortcutCase.Target + '.ready.json') $true $shortcutPath -HiddenShortcut:($shortcutCase.Hidden)
+  }
 
   $deadline = [DateTime]::UtcNow.AddSeconds(20)
   do {
@@ -89,6 +113,12 @@ try {
     }
     Start-Sleep -Milliseconds 50
   } while ([DateTime]::UtcNow -lt $deadline)
+  foreach ($fixture in $pending) {
+    if ($null -eq $fixture.Process) { continue }
+    $fixture.Process.Refresh()
+    $exitCode = if ($fixture.Process.HasExited) { $fixture.Process.ExitCode } else { 'still running' }
+    Write-Host ("Pending fixture {0}: PID {1}, exited {2}, exit code {3}" -f $fixture.Name, $fixture.Process.Id, $fixture.Process.HasExited, $exitCode)
+  }
   Check ($pending.Count -eq 0) ('All native fixtures reached their intended entry points; pending: ' + (($pending | ForEach-Object { $_.Name }) -join ', '))
 
   foreach ($fixture in $script:fixtures) {
@@ -108,7 +138,7 @@ try {
     Write-Host ("CIM {0}: {1}" -f $fixture.Name, $native.CommandLine)
   }
 
-  Stop-DreamSkinTrayProcess -ScriptPaths @($plainPath, $quotedPath, $shortcutTarget)
+  Stop-DreamSkinTrayProcess -ScriptPaths @($plainPath, $quotedPath, $shortcutTarget, $hiddenShortcutTarget)
   foreach ($fixture in $script:fixtures) {
     $fixture.Process.Refresh()
     Check ($fixture.Process.HasExited -eq $fixture.ShouldStop) ("Only actual tray File targets stop: " + $fixture.Name)
