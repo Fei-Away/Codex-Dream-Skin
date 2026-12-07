@@ -1204,11 +1204,13 @@ export async function verifySession(
     const homeIndicator = firstActive(${selectorLiteral("home-icon")});
     const homeSignal = homeIndicator ?? firstActive(${selectorLiteral("game-source")}) ??
       firstActive(${selectorLiteral("home-suggestions")});
-    const homeRoute = homeSignal?.closest('[role="main"]') ?? null;
+    const homeRoute = firstActive(${selectorLiteral("work-home-route")}) ??
+      homeSignal?.closest('[role="main"]') ?? null;
     // Codex 26.721.x can render the home content before home-icon. Reuse the
     // already-resolved semantic home container so a healthy home session is
     // not rejected solely because the stricter home-icon selector is late.
-    const home = firstVisible(${selectorLiteral("home-route")}) ?? homeRoute;
+    const home = firstVisible(${selectorLiteral("home-route")}) ??
+      firstVisible(${selectorLiteral("work-home-route")}) ?? homeRoute;
     const suggestions = home?.querySelector(${selectorLiteral("home-suggestions")}) ?? null;
     const cardButtons = suggestions ? [...suggestions.querySelectorAll('button')] : [];
     const cards = cardButtons.map(box);

@@ -59,11 +59,12 @@ the discovery failure in #448 was not reproduced. No speculative profile
 workaround, CSP relaxation or reduced readiness check is included.
 
 Native UI automation refused access to `com.openai.codex` for safety reasons.
-Home navigation, native file-picker import, Windows smoke tests and the original
-reporter builds therefore require separate acceptance. Portable legacy renderer
-fixtures remain part of the regression suite.
+Home navigation was subsequently performed by the maintainer, with results
+recorded below. Native file-picker interaction, Windows smoke tests and the
+original reporter builds still require separate acceptance. Portable legacy
+renderer fixtures remain part of the regression suite.
 
-## Local checks
+## Initial local checks (superseded by final checks below)
 
 - All 182 portable Node tests pass across macOS, Windows and tools.
 - Shared asset synchronization, selector provenance, and both platform payload
@@ -76,3 +77,156 @@ fixtures remain part of the regression suite.
   were disabled. This is not a passing full-suite result.
 - Native SwiftPM/XCTest is unavailable with this machine's CommandLineTools-only
   installation, and native PowerShell tests require Windows CI.
+
+## Visual follow-up (local preview, pending user acceptance)
+
+Comparison with the README Gothic home image identified additional drift in
+current Work conversations. The sidebar navigation resets its emphasis token
+locally, making the mode wordmark dark even with a fixed dark theme. The new
+assistant div had only an outline rather than the legacy article's surface.
+The Markdown root now exposes `data-markdown-text-style="assistant-message"`;
+the selector retains the older `_markdown` alias alongside that observed anchor.
+
+The shared renderer now separates implicit surface opacity from art scrims:
+public surfaces keep default 30% transparency, while authored art gradients
+retain their spatial stops unless theme alpha or local user transparency is
+explicit. Explicit user transparency still overrides both. The reply surface
+uses the existing article palette, border and blur; navigation emphasis uses
+the theme foreground at the native override boundary.
+
+All 182 portable tests pass after these changes. Local conversation captures
+confirm readable mode text and the subdued reply surface. This does not prove
+home-page parity with the README: the reference is a home page, the inspected
+renderer is a conversation, and its ambient task mode intentionally darkens art.
+This was an intermediate local preview. The later home, composer and backing
+checks below supersede its limited route coverage; native interaction acceptance
+is still separate.
+
+## Continuous wallpaper scrim follow-up
+
+The user-observed vertical seam and titlebar band were reproduced with the
+Violet community theme. Sidebar, main and the out-of-main titlebar painted
+independent translucent gradients; on full-bleed threads the titlebar gradient
+also overlapped main. Wide wallpapers now compose a single fixed viewport
+scrim over the image on body. Existing home/full/ambient/banner gates choose
+the scrim; native panels reveal that paint and titlebar decoration is removed.
+Non-wide, task-off and generic fallback layouts retain their existing behavior.
+Authored Safe CSS surfaces, cards, composer and personal alpha remain intact.
+
+All 182 portable Node tests pass. A detached DOM matrix in the actual Chromium
+renderer passes 32 combinations of home/thread, retained inactive home,
+ambient/banner/full/off and wide/non-wide. Current community conversation
+captures and computed paints verify the shared wallpaper for Violet and
+Indoor. Morning Mist intentionally paints sidebar/header in its authored CSS;
+those validated author declarations are preserved. This does not claim native
+menu, slider, Settings or multi-page interaction acceptance.
+
+The local menu app and deployed engine were updated with source-matching
+payloads and previous copies retained. Pause/resume and all three saved-theme
+switches verify on the installed engine. No public release was made.
+
+## Work home and composer compatibility follow-up
+
+The observed Work home has `[data-rail-home-surface="home"]` and a
+`[role="main"]` below `main[data-app-shell-main-surface]`, with no legacy
+`home-icon`. A separate optional selector identifies this structure without
+applying the legacy home first-child layout rules. Runtime scope, public home
+parts, both platform live verifiers and selector Doctor now recognize it.
+Only the obsolete icon/ancestor readiness pair can be satisfied by this
+complete alternative; required shell, sidebar, header and home CSS anchors
+remain checked. Retained inactive pages are excluded.
+
+After the maintainer navigated to New Chat, the live macOS renderer reports
+`baseState=home`, `level=L1`, no missing required anchors, visible native
+sidebar/composer/hero and no horizontal or vertical document overflow. Selector
+Doctor independently reports the Work route satisfying the legacy pair.
+Legacy routes, inactive Work routes and missing required header behavior have
+portable regression coverage. Windows verifier behavior is fixture-tested;
+this is not Windows native acceptance.
+
+Community home screenshots revealed another functional mismatch: Work's
+`ComposerLayoutBody-…` no longer matches `_ComposerLayoutBody_`. Its opaque
+native dark background covered the public theme surface, including the user's
+opacity, and made a light theme's dark input text unreadable. The existing
+transparent inner-body rule now also matches `[data-composer-body]` inside the
+public composer. Legacy matching and native control geometry are preserved.
+
+The final shared assets pass 184 portable Node tests, synchronization and
+both payload checks. Direct arm64 menu-app build succeeds. The macOS shell
+suite initially exited during its signed-runtime switch fixture; a diagnostic
+rerun completed its switch, runtime-state, config and Doctor checks. Its
+existing native SwiftPM/XCTest skip remains because this host has only CLT;
+no test gates were removed. Native Windows PowerShell tests remain unavailable.
+
+The final build is installed locally; bundle and deployed engine payloads
+match source bytes. Morning Mist, Indoor and Violet each pass on the actual
+Work home using the installed engine, with transparent native inner composer
+bodies and no document overflow. Screenshot inspection confirms Morning Mist's
+input surface now follows its light palette. Repeated preference-file → watcher
+→ renderer checks at 0/60/100% transparency produce alpha 1/.4/0; the original
+Violet theme and personal 60% setting are restored. Installed Doctor with
+`--require-live` passes. Native menu/slider/file-picker/Settings interaction
+remains unverified because the available UI tool cannot operate these surfaces;
+the file-based transparency check is not a native slider interaction test.
+No public release is claimed.
+
+## Remaining right-only backing layer (user screenshot follow-up)
+
+The user's next screenshot exposed an omitted native surface. A live scan of
+large painted elements found `[data-app-shell-surface-backing]` covering only
+the right main region (x=340, width=940 at a 1280px viewport), with
+`rgba(98,95,115,.4)` above the shared wallpaper. Thus the earlier variable-only
+transparency test did not prove that final compositing had no additional veil.
+The optional backing anchor now shares the active-only transparent paint rule
+with the native window backdrop; no geometry, stacking or input behavior changes.
+
+The updated local bundle and engine match source. All 184 portable tests,
+synchronization and both payload checks pass; arm64 rebuild succeeds. Live
+watcher checks now inspect actual backing paint as well as alpha: at 0/60/100%
+the shared body scrim has alpha 1/.4/0 and the right backing remains transparent.
+The prior theme and personal preference bytes are restored. This addresses the
+extra right-only veil; the single intended global scrim still follows the user's
+setting. No public release was made.
+
+## Final candidate checks — 2026-12-07
+
+A read-only review found an attribute-observation gap in the new Work home
+support: changing only `data-rail-home-surface` on a reused DOM did not refresh
+scope or public home parts. The subtree observer now subscribes to that
+attribute. The regression delivers mutations through the actual configured
+attribute filter instead of directly calling `ensure`; it failed before the
+fix and passes afterward for both platform payloads. This is a fixture-proven
+navigation case, not a claim that the exact event sequence was reproduced in
+the official app.
+
+- Final portable Node regression suite: **184 passed, 0 failed, 0 skipped**.
+- Shared asset synchronization, selector provenance, both platform payload
+  construction, six-source version consistency and whitespace checks pass.
+- The macOS shell suite completes with signed-runtime theme import/switch,
+  runtime-state safety, configuration round trips and Doctor passing. The only
+  platform skip is the existing SwiftPM/XCTest requirement for full Xcode;
+  the host has CommandLineTools. This supersedes the earlier failed shell run.
+- The final source builds a universal **arm64 + x86_64** menu app and DMG using
+  the installed SDK. The DMG builder mounts it read-only and verifies the
+  bundle signature, version, URL scheme, icon, required runtime files, allowed
+  preset and both architectures. Compilation emits a CLT compatibility-library
+  warning for x86_64; successful cross-compilation is not an Intel execution
+  test. Native Swift tests and runner builds still belong in repository CI.
+- The candidate retains version **1.5.21** while under validation. This locally
+  built DMG is a test artifact, not the public v1.5.21 artifact or a new release.
+- Native access to the exact installed menu app still times out with
+  `timeoutReached (-10005)`. The native ZIP chooser, menu switching and slider
+  interaction are **not signed off**. Script-level import/switch/preference
+  evidence must not be described as native interaction coverage.
+
+The live app was initially closed. The project launcher opened it successfully
+with the existing theme and verified loopback session. Subsequent candidate
+checks correctly rejected a hidden renderer despite L1 structure and matching
+payload; visibility requirements were not relaxed. The earlier visible home
+and three-theme evidence remains historical, not a fresh visible-window pass.
+
+Windows PowerShell 5.1/7, native theme manager and Setup build/static checks
+must run in the candidate PR CI; no local Windows execution is claimed.
+Release remains gated on CI and the outstanding native interaction smoke.
+Issues #453/#473 are closure candidates only after delivery; #472 needs the
+reporter's environment retest, and #448 remains unconfirmed.

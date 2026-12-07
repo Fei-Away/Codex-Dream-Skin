@@ -31,36 +31,36 @@
   --ds-art-position: var(--dream-art-position, var(--dream-skin-art-position, var(--ds-focus-x) var(--ds-focus-y)));
   --ds-safe-side: left;
   --ds-hero-scrim: linear-gradient(90deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .90)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .76)) 50%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .18)) 84%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .90)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .76)) 50%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .18)) 84%,
     transparent 100%);
   --ds-task-shade: linear-gradient(90deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .56)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .36)) 48%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .12)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .56)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .36)) 48%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .12)) 100%);
   --ds-task-fade: linear-gradient(180deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .10)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .18)) 32%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .76)) 68%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, 1)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .10)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .18)) 32%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .76)) 68%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, 1)) 100%);
   --ds-task-full-veil: linear-gradient(
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .10)),
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .10)));
-  --ds-immersive-edge: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .40));
-  --ds-immersive-mid: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .26));
-  --ds-immersive-far: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .16));
-  --ds-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .46));
-  --ds-task-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .70));
-  --ds-immersive-chrome: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .28));
-  --ds-immersive-composer: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .44));
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .10)),
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .10)));
+  --ds-immersive-edge: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .40));
+  --ds-immersive-mid: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .26));
+  --ds-immersive-far: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .16));
+  --ds-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .46));
+  --ds-task-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .70));
+  --ds-immersive-chrome: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .28));
+  --ds-immersive-composer: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .44));
   --ds-immersive-composer-solid: color-mix(in srgb,
     rgb(var(--ds-panel-2-rgb)) 88%,
     rgb(var(--ds-muted-rgb)) 12%);
   --ds-immersive-line: rgb(var(--ds-muted-rgb) / .42);
-  --ds-task-immersive-edge: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .82));
-  --ds-task-immersive-mid: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .74));
-  --ds-task-immersive-far: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .60));
+  --ds-task-immersive-edge: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .82));
+  --ds-task-immersive-mid: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .74));
+  --ds-task-immersive-far: rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .60));
 }
 
 html[data-dream-skin="active"][data-dream-shell="light"] {
@@ -81,34 +81,34 @@ html[data-dream-skin="active"][data-dream-shell="light"] {
   --ds-highlight-rgb: var(--ds-secondary-rgb);
   --ds-on-accent: rgb(var(--ds-panel-rgb) / 1);
   --ds-hero-scrim: linear-gradient(90deg,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .96)) 0%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .82)) 50%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .20)) 84%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .96)) 0%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .82)) 50%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .20)) 84%,
     transparent 100%);
   --ds-task-shade: linear-gradient(90deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .68)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .40)) 48%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .12)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .68)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .40)) 48%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .12)) 100%);
   --ds-task-fade: linear-gradient(180deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .08)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .22)) 34%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .78)) 70%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, 1)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .08)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .22)) 34%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .78)) 70%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, 1)) 100%);
   --ds-task-full-veil: linear-gradient(
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .10)),
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .10)));
-  --ds-immersive-edge: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .44));
-  --ds-immersive-mid: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .28));
-  --ds-immersive-far: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .14));
-  --ds-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .48));
-  --ds-task-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .72));
-  --ds-immersive-chrome: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .34));
-  --ds-immersive-composer: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .46));
-  --ds-immersive-composer-solid: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .74));
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .10)),
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .10)));
+  --ds-immersive-edge: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .44));
+  --ds-immersive-mid: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .28));
+  --ds-immersive-far: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .14));
+  --ds-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .48));
+  --ds-task-immersive-sidebar: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .72));
+  --ds-immersive-chrome: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .34));
+  --ds-immersive-composer: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .46));
+  --ds-immersive-composer-solid: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .74));
   --ds-immersive-line: rgb(var(--ds-accent-rgb) / .24);
-  --ds-task-immersive-edge: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .86));
-  --ds-task-immersive-mid: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .78));
-  --ds-task-immersive-far: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .66));
+  --ds-task-immersive-edge: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .86));
+  --ds-task-immersive-mid: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .78));
+  --ds-task-immersive-far: rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .66));
 }
 
 /* Native token surfaces (dropdown/popover) resolve from Codex's own
@@ -139,72 +139,72 @@ html[data-dream-skin="active"]:is([data-dream-art-safe="right"], [data-dream-art
   --ds-safe-side: right;
   --ds-art-position: 0% var(--ds-focus-y);
   --ds-hero-scrim: linear-gradient(270deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .90)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .76)) 50%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .18)) 84%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .90)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .76)) 50%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .18)) 84%,
     transparent 100%);
   --ds-task-shade: linear-gradient(270deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .56)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .36)) 48%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .12)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .56)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .36)) 48%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .12)) 100%);
 }
 
 html[data-dream-skin="active"][data-dream-shell="light"]:is([data-dream-art-safe="right"], [data-dream-art-safe-area="right"]) {
   --ds-hero-scrim: linear-gradient(270deg,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .96)) 0%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .82)) 50%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .20)) 84%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .96)) 0%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .82)) 50%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .20)) 84%,
     transparent 100%);
   --ds-task-shade: linear-gradient(270deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .68)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .40)) 48%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .12)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .68)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .40)) 48%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .12)) 100%);
 }
 
 html[data-dream-skin="active"]:is([data-dream-art-safe="center"], [data-dream-art-safe-area="center"]) {
   --ds-safe-side: center;
   --ds-hero-scrim: linear-gradient(90deg,
     transparent 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .68)) 25%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .78)) 50%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .68)) 75%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .68)) 25%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .78)) 50%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .68)) 75%,
     transparent 100%);
   --ds-task-shade: radial-gradient(ellipse at center,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .48)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .30)) 52%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .10)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .48)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .30)) 52%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .10)) 100%);
 }
 
 html[data-dream-skin="active"][data-dream-shell="light"]:is([data-dream-art-safe="center"], [data-dream-art-safe-area="center"]) {
   --ds-hero-scrim: linear-gradient(90deg,
     transparent 0%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .72)) 25%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .88)) 50%,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .72)) 75%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .72)) 25%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .88)) 50%,
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .72)) 75%,
     transparent 100%);
   --ds-task-shade: radial-gradient(ellipse at center,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .58)) 0%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .34)) 52%,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .10)) 100%);
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .58)) 0%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .34)) 52%,
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .10)) 100%);
 }
 
 html[data-dream-skin="active"]:is([data-dream-art-safe="none"], [data-dream-art-safe-area="none"]) {
   --ds-safe-side: none;
   --ds-hero-scrim: linear-gradient(180deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .34)),
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .20)));
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .34)),
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .20)));
   --ds-task-shade: linear-gradient(180deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .28)),
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .14)));
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .28)),
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .14)));
 }
 
 html[data-dream-skin="active"][data-dream-shell="light"]:is([data-dream-art-safe="none"], [data-dream-art-safe-area="none"]) {
   --ds-hero-scrim: linear-gradient(180deg,
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .46)),
-    rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .28)));
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .46)),
+    rgb(var(--ds-panel-rgb) / var(--ds-art-panel-alpha, .28)));
   --ds-task-shade: linear-gradient(180deg,
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .34)),
-    rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .16)));
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .34)),
+    rgb(var(--ds-bg-rgb) / var(--ds-art-bg-alpha, .16)));
 }
 
 html[data-dream-skin="active"] body {
@@ -240,7 +240,8 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ .sidebar-navigation
 
 /* Newer macOS shells paint a native window backdrop above the body wallpaper.
    Clear its paint only; keep the native stacking, geometry and hit testing. */
-html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_WINDOW_BACKDROP__ {
+html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_WINDOW_BACKDROP__,
+html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_SURFACE_BACKING__ {
   background: transparent !important;
 }
 
@@ -360,26 +361,24 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-
 }
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) body {
-  background-image: var(--dream-skin-art) !important;
-  background-position: var(--ds-art-position) !important;
-  background-size: cover !important;
+  background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
+  background-position: center, var(--ds-art-position) !important;
+  background-size: 100% 100%, cover !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) body {
-  background-image: var(--dream-skin-art) !important;
-  background-position: var(--ds-art-position) !important;
-  background-size: cover !important;
+  background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
+  background-position: center, var(--ds-art-position) !important;
+  background-size: 100% 100%, cover !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__))
   __DREAM_SELECTOR_LEFT_PANEL__ {
-  background: linear-gradient(90deg,
-    var(--ds-immersive-sidebar),
-    var(--ds-immersive-edge) 100%) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -393,10 +392,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__))
   __DREAM_SELECTOR_SHELL_MAIN__:not(:has(__DREAM_SELECTOR_HOME_ROUTE_CSS__)) {
-  background: linear-gradient(90deg,
-    var(--ds-immersive-edge),
-    var(--ds-immersive-mid) 64%,
-    var(--ds-immersive-far)) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -409,9 +405,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__))
   __DREAM_SELECTOR_LEFT_PANEL__ {
-  background: linear-gradient(90deg,
-    var(--ds-task-immersive-sidebar),
-    var(--ds-task-immersive-edge) 100%) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -427,10 +421,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__))
   __DREAM_SELECTOR_SHELL_MAIN__:not(:has(__DREAM_SELECTOR_HOME_ROUTE_CSS__)) {
-  background: linear-gradient(90deg,
-    var(--ds-task-immersive-edge),
-    var(--ds-task-immersive-mid) 64%,
-    var(--ds-task-immersive-far)) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -1055,18 +1046,16 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:not(:has(__DREAM_SELE
 /* A wide image can carry the home screen too. The native hero remains live,
    but the artwork is painted once on the window instead of repeated in a card. */
 html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__) body {
-  background-image: var(--dream-skin-art) !important;
-  background-position: var(--ds-art-position) !important;
-  background-size: cover !important;
+  background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
+  background-position: center, var(--ds-art-position) !important;
+  background-size: 100% 100%, cover !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
 
 html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)
   __DREAM_SELECTOR_LEFT_PANEL__ {
-  background: linear-gradient(90deg,
-    var(--ds-immersive-sidebar),
-    var(--ds-immersive-edge) 100%) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -1079,10 +1068,7 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_
 }
 
 html[data-dream-skin="active"][data-dream-art-wide="true"] __DREAM_SELECTOR_SHELL_MAIN__:has(__DREAM_SELECTOR_HOME_ROUTE_CSS__) {
-  background: linear-gradient(90deg,
-    var(--ds-immersive-edge),
-    var(--ds-immersive-mid) 64%,
-    var(--ds-immersive-far)) !important;
+  background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -1484,7 +1470,10 @@ html[data-dream-skin="active"] [data-local-conversation-final-assistant="true"][
   box-sizing: border-box;
   min-width: 0;
   padding: 16px;
-  border: 1px solid rgb(var(--ds-text-rgb) / .36);
+  border: 1px solid rgb(var(--ds-muted-rgb) / .12);
+  background: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .44));
+  box-shadow: 0 8px 24px rgb(var(--ds-bg-rgb) / .10);
+  backdrop-filter: blur(7px) saturate(105%);
 }
 
 @media (max-width: 1120px) {
@@ -1535,43 +1524,56 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-
   background: transparent !important;
 }
 
-/* The 26.930 titlebar sits outside main. Continue the same scrim across its
-   native slots, whose widths already follow sidebar resize/collapse. */
+/* Paint wide wallpaper and its scrim once, in viewport coordinates. Sidebar,
+   main and the out-of-main native titlebar reveal this same layer, so resize
+   and full-bleed routes cannot restart or double the translucent overlay. */
 html[data-dream-skin="active"][data-dream-art-wide="true"] {
-  --ds-titlebar-edge: var(--ds-immersive-edge);
-  --ds-titlebar-mid: var(--ds-immersive-mid);
-  --ds-titlebar-far: var(--ds-immersive-far);
-  --ds-titlebar-sidebar: var(--ds-immersive-sidebar);
+  --ds-window-scrim: linear-gradient(90deg in oklab,
+    var(--ds-window-sidebar), var(--ds-window-edge) 30%,
+    var(--ds-window-mid) 76%, var(--ds-window-far));
+  --ds-window-edge: var(--ds-immersive-edge);
+  --ds-window-mid: var(--ds-immersive-mid);
+  --ds-window-far: var(--ds-immersive-far);
+  --ds-window-sidebar: var(--ds-immersive-sidebar);
 }
 html[data-dream-skin="active"][data-dream-art-wide="true"]:is([data-dream-task-mode="ambient"], [data-dream-task-mode="banner"]):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) {
-  --ds-titlebar-edge: var(--ds-task-immersive-edge);
-  --ds-titlebar-mid: var(--ds-task-immersive-mid);
-  --ds-titlebar-far: var(--ds-task-immersive-far);
-  --ds-titlebar-sidebar: var(--ds-task-immersive-sidebar);
+  --ds-window-edge: var(--ds-task-immersive-edge);
+  --ds-window-mid: var(--ds-task-immersive-mid);
+  --ds-window-far: var(--ds-task-immersive-far);
+  --ds-window-sidebar: var(--ds-task-immersive-sidebar);
 }
-html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"])
-  [data-app-shell-titlebar="true"] [data-app-shell-main-titlebar="true"] {
-  anchor-name: --ds-titlebar-main;
+
+html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) __DREAM_SELECTOR_SHELL_MAIN__ > __DREAM_SELECTOR_HEADER_TINT__,
+html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) [data-app-shell-titlebar="true"] [data-app-shell-header-slot="start"] {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  backdrop-filter: none !important;
 }
-html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"])
-  [data-app-shell-titlebar="true"]::after {
-  content: "";
-  position: fixed;
-  position-anchor: --ds-titlebar-main;
-  /* Electron drag regions ignore pointer-events. Do not inherit `drag` from
-     the native header or this decorative layer steals real mouse clicks. */
-  -webkit-app-region: initial;
-  left: anchor(left);
-  width: anchor-size(width);
-  top: var(--app-shell-root-banner-height, 0px);
-  height: var(--app-shell-titlebar-height, var(--height-toolbar));
-  background: linear-gradient(90deg, var(--ds-titlebar-edge), var(--ds-titlebar-mid) 64%, var(--ds-titlebar-far));
-  pointer-events: none;
-  z-index: -1;
+
+html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) [data-app-shell-titlebar="true"]::after {
+  content: none;
 }
-html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"])
-  [data-app-shell-titlebar="true"] [data-app-shell-header-slot="start"] {
-  background: linear-gradient(90deg, var(--ds-titlebar-sidebar), var(--ds-titlebar-edge)) !important;
+
+html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) __DREAM_SELECTOR_SHELL_MAIN__ > __DREAM_SELECTOR_HEADER_TINT__,
+html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) [data-app-shell-titlebar="true"] [data-app-shell-header-slot="start"] {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  backdrop-filter: none !important;
+}
+
+html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__):not(:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__)) [data-app-shell-titlebar="true"]::after {
+  content: none;
+}
+
+html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__) __DREAM_SELECTOR_SHELL_MAIN__ > __DREAM_SELECTOR_HEADER_TINT__,
+html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__) [data-app-shell-titlebar="true"] [data-app-shell-header-slot="start"] {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  backdrop-filter: none !important;
+}
+
+html[data-dream-skin="active"][data-dream-art-wide="true"]:has(__DREAM_SELECTOR_SHELL_MAIN__:not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) __DREAM_SELECTOR_HOME_ROUTE_CSS__) [data-app-shell-titlebar="true"]::after {
+  content: none;
 }
 
 /* Resolved background alpha follows user preference, author alpha, then 70%.
@@ -1613,6 +1615,9 @@ html[data-dream-skin="active"][style*="--ds-upload-panel-alpha:"] [data-ds-part=
 }
 html[data-dream-skin="active"][style*="--ds-upload-panel-alpha:"]
   [data-ds-part="composer"] [class*="_ComposerLayoutBody_"],
+/* Work 26.1201 drops the underscore class alias; use its semantic body. */
+html[data-dream-skin="active"][style*="--ds-upload-panel-alpha:"]
+  [data-ds-part="composer"] [data-composer-body],
 html[data-dream-skin="active"][style*="--ds-upload-panel-alpha:"]
   [data-ds-part="composer"] [data-ds-part="composer-toolbar"] {
   background: transparent !important;
@@ -1659,6 +1664,7 @@ html[data-dream-skin="active"][data-dream-upload-alpha="true"]
   --color-text-tertiary: var(--ds-text);
 }
 html[data-dream-skin="active"] [data-ds-part="sidebar"] nav {
+  --color-text-emphasis: var(--ds-text);
   --color-text: var(--ds-text);
   --color-text-secondary: var(--ds-muted);
   --color-text-tertiary: var(--ds-muted);

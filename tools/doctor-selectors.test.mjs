@@ -57,6 +57,14 @@ const brokenHome = resultFor("home", ["shell-main", "left-panel", "header-tint",
 assert.equal(brokenHome.pass, false);
 assert.equal(brokenHome.exitCode, 1);
 
+const workHits = ["shell-main", "left-panel", "header-tint", "work-home-route", "home-route-css"];
+const workHome = resultFor("home", workHits);
+assert.equal(workHome.pass, true);
+assert.equal(workHome.tiers.L1.find(({ key }) => key === "home-icon").satisfiedBy, "work-home-route");
+assert.equal(resultFor("home", workHits.filter((key) => key !== "header-tint")).pass, false);
+assert.equal(resultFor("home", workHits.filter((key) => key !== "home-route-css")).pass, false);
+assert.equal(resultFor("home", workHits.filter((key) => key !== "work-home-route")).pass, false);
+
 const missingHeader = resultFor("thread", ["shell-main", "left-panel"], true);
 assert.equal(missingHeader.pass, false,
   "A visible shell or overlay must not bypass the required titlebar check (#453/#473).");
