@@ -96,9 +96,9 @@ try {
     $shortcut.WindowStyle = 7
     $shortcut.Save()
     $saved = $shell.CreateShortcut($shortcutPath)
+    Write-Host (@{ name = $shortcutCase.Name; target = $saved.TargetPath; expected = $shortcutArguments; actual = $saved.Arguments; expectedLength = $shortcutArguments.Length; actualLength = $saved.Arguments.Length } | ConvertTo-Json -Compress)
     Check ([string]::Equals($saved.TargetPath, $hostPath, [System.StringComparison]::OrdinalIgnoreCase)) ("Shortcut saved target: " + $shortcutCase.Name)
     Check ([string]::Equals($saved.Arguments, $shortcutArguments, [System.StringComparison]::Ordinal)) ("Shortcut saved arguments: " + $shortcutCase.Name)
-    Write-Host (@{ name = $shortcutCase.Name; target = $saved.TargetPath; arguments = $saved.Arguments; length = $saved.Arguments.Length } | ConvertTo-Json -Compress)
     Start-Fixture $shortcutCase.Name '' ($shortcutCase.Target + '.ready.json') $true $shortcutPath -HiddenShortcut:($shortcutCase.Hidden)
   }
 
