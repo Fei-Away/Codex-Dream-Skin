@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 修复源码安装器（`Install Codex Dream Skin.command`）在安装成功后启动失败（如 CDP 超时，#448）时回滚并删除刚安装的引擎、而 `config.toml` 已被固定 `appearanceTheme`，导致无法使用 Restore 的问题。现在安装与启动分开处理：启动失败仍返回非零退出码，但保留已安装、可恢复的引擎。感谢 @thejesh23（[#471](https://github.com/Fei-Away/Codex-Dream-Skin/pull/471)）。
+
 ## 1.5.22
 
 - 适配当前 Codex 标题栏、Work 首页和输入框，修复换肤后校验失败、壁纸被原生背景遮挡及浅色输入框被深色底覆盖的问题。
