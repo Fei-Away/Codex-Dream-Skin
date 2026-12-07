@@ -49,6 +49,33 @@ the root cause on that exact environment remains unconfirmed.
 
 ## Evidence and remaining acceptance
 
+### Anchored preview cards (#469)
+
+On the same signed macOS build with engine 1.5.23 and uploaded-theme alpha,
+the app's existing `role="dialog"` / `popover="hint"` host contains a fixed
+`data-anchor-positioning` card. Opening that existing node with its native
+`showPopover()` API reproduces the containing-block error: its external anchor
+is at `[60, 255, 272, 30]`, but the card is at `[2, 0, 320, 58.5]`.
+Disabling only the host's backdrop filter moves the card to
+`[334, 255, 320, 58.5]`; restoring the filter restores the error.
+
+The candidate keeps the public `dialog` part on the host and moves only its
+backdrop filter to the anchored card. The default 24px filter and a validated
+community `blur(8px) saturate(1.2)` filter both retain the correct position.
+The community value is preserved with uploaded alpha enabled or disabled;
+without either alpha or an authored filter, the card remains unfiltered.
+Card dimensions, text color, background color and content length are unchanged.
+The same-layer host reset is necessary because a community `!important` filter
+otherwise outranks an unlayered reset and reproduces the error.
+
+A second comparison focuses the app's actual `interestfor` trigger and confirms
+that native focus interest opens the card without calling `showPopover()`.
+The same before, candidate and restored positions are reproduced through that
+activation path. Pointer-hover and Windows acceptance remain outstanding.
+Temporary styles, root alpha, focus and popover state were restored after each
+comparison. The candidate does not relocate public theme parts or change native
+trigger, focus or positioning declarations.
+
 Private before/after captures and structural probe results are retained locally
 and excluded from Git because real app windows can contain private content.
 Checks must continue to reject a missing required header; changing the selector
