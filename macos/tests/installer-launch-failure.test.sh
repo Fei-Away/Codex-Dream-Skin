@@ -42,7 +42,8 @@ STUB
 /usr/bin/printf '%s\n' '#!/bin/bash' 'exit 0' > "$PROJECT/scripts/switch-theme-macos.sh"
 /usr/bin/printf '%s\n' '#!/bin/bash' \
   '/usr/bin/printf "%s\n" "$0" > "$HOME/start-called"' \
-  'exit 7' > "$PROJECT/scripts/start-dream-skin-macos.sh"
+  '/usr/bin/printf "%s\n" "$@" > "$HOME/start-args"' \
+  'exit "${STUB_LAUNCH_STATUS:-7}"' > "$PROJECT/scripts/start-dream-skin-macos.sh"
 /bin/chmod 700 "$PROJECT"/scripts/*.sh
 
 new_home() {
@@ -63,14 +64,47 @@ no_leftovers() {
 # install already pinned config.toml, and Restore lives in that engine.
 new_home launch
 status=0
-HOME="$TEST_HOME" "$PROJECT/scripts/install-dream-skin-macos.sh" --no-launchers \
+HOME="$TEST_HOME" "$PROJECT/scripts/install-dream-skin-macos.sh" --no-launchers --port 9442 \
   >"$TMP/launch.txt" 2>&1 || status=$?
 [ "$status" -eq 7 ] \
   || { printf 'Launch failure exit status was %s, expected 7.\n' "$status" >&2; exit 1; }
 [ -f "$ENGINE/engine-marker" ] \
   || { printf 'A failed post-install launch rolled back the installed engine.\n' >&2; exit 1; }
 [ "$(/bin/cat "$TEST_HOME/start-called")" = "$ENGINE/scripts/start-dream-skin-macos.sh" ]
+[ "$(/bin/cat "$TEST_HOME/start-args")" = "$(/usr/bin/printf '%s\n' --port 9442 --prompt-restart)" ]
 /usr/bin/grep -F -q 'pinned' "$TEST_HOME/.codex/config.toml"
+no_leftovers
+
+# An upgrade followed by launch failure must retain the newly installed,
+# restorable engine, rather than remove it or keep mixed-version files.
+new_home upgrade
+/bin/mkdir -p "$ENGINE"
+/usr/bin/printf '%s\n' 'previous-engine' > "$ENGINE/old-engine-marker"
+status=0
+HOME="$TEST_HOME" "$PROJECT/scripts/install-dream-skin-macos.sh" --no-launchers \
+  >"$TMP/upgrade.txt" 2>&1 || status=$?
+[ "$status" -eq 7 ]
+[ -f "$ENGINE/engine-marker" ]
+[ ! -e "$ENGINE/old-engine-marker" ]
+[ -f "$TEST_HOME/start-called" ]
+no_leftovers
+
+# The package install path explicitly disables launch and must still succeed
+# even when the launch stub would fail.
+new_home no-launch
+HOME="$TEST_HOME" "$PROJECT/scripts/install-dream-skin-macos.sh" --no-launchers --no-launch \
+  >"$TMP/no-launch.txt" 2>&1
+[ -f "$ENGINE/engine-marker" ]
+[ ! -e "$TEST_HOME/start-called" ]
+/usr/bin/grep -F -q 'pinned' "$TEST_HOME/.codex/config.toml"
+no_leftovers
+
+# A successful launch still returns success and uses the committed engine.
+new_home success
+STUB_LAUNCH_STATUS=0 HOME="$TEST_HOME" "$PROJECT/scripts/install-dream-skin-macos.sh" --no-launchers \
+  >"$TMP/success.txt" 2>&1
+[ -f "$ENGINE/engine-marker" ]
+[ "$(/bin/cat "$TEST_HOME/start-called")" = "$ENGINE/scripts/start-dream-skin-macos.sh" ]
 no_leftovers
 
 # A failed install still rolls back to the previous engine and never launches.
