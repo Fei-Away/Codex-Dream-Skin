@@ -8,6 +8,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $Root 'scripts\localization-windows.ps1')
 & (Join-Path $PSScriptRoot 'theme-manager-maintenance.tests.ps1')
 & (Join-Path $PSScriptRoot 'codex-home.tests.ps1')
+& (Join-Path $PSScriptRoot 'state-timestamp.tests.ps1')
 
 if ((Resolve-DreamSkinLanguage -Language 'zh-CN') -cne 'zh-CN' -or
   (Resolve-DreamSkinLanguage -Language 'en-US') -cne 'en-US') {
@@ -1603,6 +1604,23 @@ try {
       port = $recordedInjectorPort
       browserId = $recordedInjectorBrowserId
     }
+    $recordedInjectorStatePath = Join-Path $temporaryRoot 'recorded-injector-state.json'
+    Write-DreamSkinState -Path $recordedInjectorStatePath -State $recordedInjectorState
+    $recordedInjectorState = Read-DreamSkinState -Path $recordedInjectorStatePath
+    $recordedInjectorStartedAt = $recordedInjectorState.injectorStartedAt
+    $recordedInjectorState.injectorStartedAt = $recordedInjectorProcess.StartTime.ToUniversalTime().AddTicks(1).ToString('o')
+    $wrongStartTimeRejected = $false
+    try {
+      $null = Stop-DreamSkinRecordedInjector -State $recordedInjectorState
+    } catch {
+      if ($_.Exception.Message -notmatch 'visible identity does not match') { throw }
+      $wrongStartTimeRejected = $true
+    }
+    $recordedInjectorProcess.Refresh()
+    if (-not $wrongStartTimeRejected -or $recordedInjectorProcess.HasExited) {
+      throw 'A different process start tick was not rejected with the process preserved.'
+    }
+    $recordedInjectorState.injectorStartedAt = $recordedInjectorStartedAt
     if (-not (Stop-DreamSkinRecordedInjector -State $recordedInjectorState)) {
       throw 'The identity-validated recorded injector did not report a successful stop.'
     }

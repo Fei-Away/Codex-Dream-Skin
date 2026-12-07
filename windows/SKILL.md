@@ -51,6 +51,7 @@ node --check assets\renderer-inject.js
 
 ## Resources
 
+- `references/wuying-validation.md`: repeatable cloud Windows verification, evidence collection, and mandatory shutdown confirmation after testing.
 - `scripts/injector.mjs`: CDP connection, renderer injection, verification, screenshot, and removal.
 - `scripts/common-windows.ps1`: Store-package discovery, Node validation, managed runtime installation, port ownership, state, and process identity safety.
 - `scripts/config-utf8.ps1`: atomic UTF-8 configuration backup, selective restore, and explicit recovery.
