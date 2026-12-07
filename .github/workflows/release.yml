@@ -78,7 +78,6 @@ jobs:
           tag="v$version"
           release_sha="$event_sha"
           should_release="true"
-          version_unchanged="false"
           if [[ "$EVENT_NAME" == "push" ]]; then
             [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] || {
               echo "A main push without a predecessor cannot publish." >&2
@@ -86,7 +85,14 @@ jobs:
             }
             previous_version="$(git show "$BEFORE_SHA:macos/VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
             if [[ "$previous_version" == "$version" ]]; then
-              version_unchanged="true"
+              {
+                echo "version=$version"
+                echo "tag=$tag"
+                echo "release_sha=$release_sha"
+                echo "should_release=false"
+              } >> "$GITHUB_OUTPUT"
+              echo "Main version is unchanged; skipping release."
+              exit 0
             else
               [[ "$previous_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
                 echo "Previous main version is invalid: $previous_version" >&2
@@ -124,12 +130,22 @@ jobs:
               exit 1
             }
           fi
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ -n "$tag_sha" ]] || {
+              echo "Manual retries require an existing tag; publish a version bump through main first." >&2
+              exit 1
+            }
+            [[ "$tag_commit" == "$release_sha" ]] || {
+              echo "Existing $tag points at $tag_commit, not $release_sha; retry the tag ref." >&2
+              exit 1
+            }
+          fi
           release_state=""
           if release_json="$(gh release view "$tag" --json isDraft 2>/dev/null)"; then
             release_state="$(jq -r '.isDraft | if . then "draft" else "published" end' <<<"$release_json")"
           fi
           if [[ "$release_state" == "published" ]]; then
-            if [[ "$EVENT_NAME" == "workflow_dispatch" || "$version_unchanged" == "true" ]]; then
+            if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
               [[ -n "$tag_sha" ]] || {
                 echo "Published $tag has no corresponding remote tag." >&2
                 exit 1
@@ -144,15 +160,10 @@ jobs:
             fi
             should_release="false"
           elif [[ -n "$tag_sha" ]]; then
-            if [[ "$version_unchanged" == "true" ]]; then
-              release_sha="$tag_commit"
-              echo "Resuming incomplete $tag from its existing tagged commit."
-            else
-              [[ "$tag_commit" == "$release_sha" ]] || {
-                echo "Existing $tag points at $tag_sha, not $release_sha." >&2
-                exit 1
-              }
-            fi
+            [[ "$tag_commit" == "$release_sha" ]] || {
+              echo "Existing $tag points at $tag_sha, not $release_sha." >&2
+              exit 1
+            }
           elif [[ "$should_release" == "true" ]]; then
             previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1 || true)"
             if [[ -n "$previous_tag" ]]; then

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workflowPath = path.resolve(here, "../../.github/workflows/release.yml");
@@ -32,4 +34,126 @@ assert.doesNotMatch(
 assert.match(workflow, /cat "docs\/releases\/v\$\{VERSION\}\.md" > release-notes\.md/,
   "Version-specific changes and contributor credits must reach the public release notes.");
 
-console.log("PASS: Release workflow binds assets and tag to the exact event commit.");
+const guard = workflow.split("      - name: Match main versions and release state\n")[1]
+  .split("        run: |\n")[1].split("\n  regressions:")[0]
+  .replace(/^ {10}/gm, "");
+const fixtureRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dreamskin-release-guard-"));
+const fixtureBin = path.join(fixtureRoot, "bin");
+await fs.mkdir(fixtureBin);
+await fs.writeFile(path.join(fixtureBin, "gh"), `#!/bin/bash
+printf 'called\\n' >> "$TEST_GH_LOG"
+if [[ "$TEST_RELEASE_STATE" == missing ]]; then exit 1; fi
+if [[ "$TEST_RELEASE_STATE" == draft ]]; then
+  printf '{"isDraft":true}\\n'
+else
+  printf '{"isDraft":false}\\n'
+fi
+`, { mode: 0o755 });
+
+let fixtureCount = 0;
+async function runGuard({ event = "push", version = "1.5.24", tag = "none", release = "missing", inconsistent = false } = {}) {
+  fixtureCount += 1;
+  const directory = path.join(fixtureRoot, String(fixtureCount));
+  const remote = path.join(directory, "remote.git");
+  const checkout = path.join(directory, "checkout");
+  await fs.mkdir(directory);
+  execFileSync("git", ["init", "--bare", "--quiet", remote]);
+  execFileSync("git", ["init", "--quiet", checkout]);
+  const git = (...args) => execFileSync("git", args, { cwd: checkout, encoding: "utf8" }).trim();
+  git("config", "user.email", "release-test@example.invalid");
+  git("config", "user.name", "Release Guard Test");
+  git("remote", "add", "origin", remote);
+  async function writeVersion(value) {
+    const contents = {
+      "macos/VERSION": `${value}\n`,
+      "windows/VERSION": `${value}\n`,
+      "macos/package.json": JSON.stringify({ version: value }),
+      "macos/scripts/common-macos.sh": `SKIN_VERSION="${value}"\n`,
+      "macos/scripts/injector.mjs": `const SKIN_VERSION = "${value}";\n`,
+      "windows/scripts/injector.mjs": `const SKIN_VERSION = "${value}";\n`,
+    };
+    for (const [filename, contentsValue] of Object.entries(contents)) {
+      const target = path.join(checkout, filename);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, contentsValue);
+    }
+    git("add", ".");
+    git("commit", "--quiet", "--allow-empty", "-m", `Prepare ${value}`);
+    return git("rev-parse", "HEAD");
+  }
+  const before = await writeVersion("1.5.23");
+  if (tag === "previous") {
+    git("tag", `v${version}`);
+    git("push", "--quiet", "origin", `v${version}`);
+  }
+  await writeVersion(version);
+  if (inconsistent) {
+    await fs.writeFile(path.join(checkout, "windows/VERSION"), "9.9.9\n");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "Prepare inconsistent versions");
+  }
+  const head = git("rev-parse", "HEAD");
+  if (tag === "current") {
+    git("tag", `v${version}`);
+    git("push", "--quiet", "origin", `v${version}`);
+  }
+  const outputPath = path.join(directory, "outputs");
+  await fs.writeFile(outputPath, "");
+  const result = spawnSync("bash", ["-c", guard], {
+    cwd: checkout,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fixtureBin}${path.delimiter}${process.env.PATH}`,
+      EVENT_NAME: event,
+      BEFORE_SHA: before,
+      GITHUB_OUTPUT: outputPath,
+      TEST_RELEASE_STATE: release,
+      TEST_GH_LOG: path.join(directory, "gh.log"),
+    },
+  });
+  const ghCalls = await fs.readFile(path.join(directory, "gh.log"), "utf8").catch(() => "");
+  return { ...result, head, ghCalls, outputs: Object.fromEntries((await fs.readFile(outputPath, "utf8"))
+    .trim().split("\n").filter(Boolean).map((line) => line.split("="))) };
+}
+
+try {
+  for (const release of ["missing", "draft", "published"]) {
+    for (const tag of ["none", "previous"]) {
+      const result = await runGuard({ version: "1.5.23", release, tag });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.outputs.should_release, "false", `Unchanged push must skip ${release}/${tag}`);
+      assert.equal(result.outputs.release_sha, result.head);
+      assert.equal(result.ghCalls, "", "Unchanged pushes must not inspect release state.");
+    }
+  }
+  const bump = await runGuard();
+  assert.equal(bump.status, 0, bump.stderr);
+  assert.equal(bump.outputs.should_release, "true");
+  assert.equal(bump.outputs.release_sha, bump.head);
+  const downgrade = await runGuard({ version: "1.5.22" });
+  assert.notEqual(downgrade.status, 0);
+  assert.match(downgrade.stderr, /version must increase/);
+  const inconsistent = await runGuard({ inconsistent: true });
+  assert.notEqual(inconsistent.status, 0);
+  assert.match(inconsistent.stderr, /six release version sources do not match/);
+  const collision = await runGuard({ tag: "previous" });
+  assert.notEqual(collision.status, 0);
+  assert.match(collision.stderr, /not /);
+  const missingTag = await runGuard({ event: "workflow_dispatch" });
+  assert.notEqual(missingTag.status, 0);
+  assert.match(missingTag.stderr, /existing tag/);
+  for (const release of ["missing", "draft", "published"]) {
+    const movedHead = await runGuard({ event: "workflow_dispatch", version: "1.5.23", tag: "previous", release });
+    assert.notEqual(movedHead.status, 0);
+    assert.match(movedHead.stderr, /not /);
+    const retry = await runGuard({ event: "workflow_dispatch", tag: "current", release });
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.equal(retry.outputs.should_release, release === "published" ? "false" : "true");
+    assert.equal(retry.outputs.release_sha, retry.head);
+  }
+} finally {
+  await fs.rm(fixtureRoot, { recursive: true, force: true });
+}
+
+console.log("PASS: Release workflow skips unchanged pushes and retries only the exact existing tag commit.");
