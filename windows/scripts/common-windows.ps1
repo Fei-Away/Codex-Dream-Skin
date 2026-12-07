@@ -331,6 +331,19 @@ function Test-DreamSkinTrayActive {
   }
 }
 
+function Test-DreamSkinTrayCommandLine {
+  param([string]$CommandLine, [string]$ScriptPath)
+
+  if (-not $CommandLine -or $CommandLine -match '[\x00-\x08\x0a-\x1f]') { return $false }
+  $hostPattern = '(?:"(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)\.exe"|(?:[^" \t\r\n]*[\\/])?(?:powershell|pwsh)\.exe)'
+  $prefixPattern = '\A[ \t]*' + $hostPattern + '[ \t]+-NoProfile[ \t]+-STA[ \t]+-WindowStyle[ \t]+Hidden[ \t]+-ExecutionPolicy[ \t]+RemoteSigned[ \t]+-File[ \t]+'
+  $target = [regex]::Match($CommandLine,
+    $prefixPattern + '(?:"(?<script>[^"\r\n]+)"|(?<script>[^" \t\r\n]+))(?=[ \t]|\z)',
+    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
+  return $target.Success -and [string]::Equals($target.Groups['script'].Value, $ScriptPath,
+    [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 function Stop-DreamSkinTrayProcess {
   param(
     [string[]]$ScriptPaths = @(),
@@ -350,7 +363,7 @@ function Stop-DreamSkinTrayProcess {
       if ($process.ProcessId -eq $PID -or -not $process.CommandLine) { continue }
       $matchesTray = $false
       foreach ($scriptPath in $normalized) {
-        if ($process.CommandLine.IndexOf($scriptPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        if (Test-DreamSkinTrayCommandLine -CommandLine $process.CommandLine -ScriptPath $scriptPath) {
           $matchesTray = $true
           break
         }
