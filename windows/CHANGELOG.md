@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- 修复纯注释消息被社区主题画成横跨对话区的空气泡；保留注释按钮、正文气泡和旧版消息样式（[#461](https://github.com/Fei-Away/Codex-Dream-Skin/pull/461)，感谢 @X-Immortal）。
+
 ## 1.5.25
 
 - 后续 GitHub Release 默认展示完整英文说明，顶部保留对应版本的中文入口，下载与安装信息英文在前。

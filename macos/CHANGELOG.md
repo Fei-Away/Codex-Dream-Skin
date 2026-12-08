@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 修复纯注释消息被社区主题画成横跨对话区的空气泡；保留注释按钮、正文气泡和旧版消息样式（[#461](https://github.com/Fei-Away/Codex-Dream-Skin/pull/461)，感谢 @X-Immortal）。
+
 ## 1.5.25
 
 - 修复 macOS 在 `config.toml` 含有与主题无关的合法 TOML 多行字符串（包括 MCP 参数）时拒绝安装或恢复外观的问题；保留这些内容，只改写受管外观设置，歧义或未闭合配置仍会被拒绝（[#485](https://github.com/Fei-Away/Codex-Dream-Skin/pull/485)）。
