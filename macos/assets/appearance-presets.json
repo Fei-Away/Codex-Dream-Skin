@@ -57,8 +57,8 @@
       "accentColor": "#4f8cff",
       "borderOpacity": 35,
       "shell": "dark",
-      "composerColor": "#ffffff",
-      "menuColor": "#ffffff",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
       "composerBlur": 36,
       "menuBlur": 36,
       "menuTransparency": 45
@@ -105,8 +105,8 @@
       "accentColor": "#4f8cff",
       "borderOpacity": 35,
       "shell": "dark",
-      "composerColor": "#ffffff",
-      "menuColor": "#ffffff",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
       "composerBlur": 24,
       "menuBlur": 24,
       "menuTransparency": 40
