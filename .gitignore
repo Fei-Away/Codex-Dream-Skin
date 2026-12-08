@@ -19,6 +19,7 @@ runtime/*
 !runtime/safe-css-validator.mjs
 !runtime/theme-package-validator.mjs
 !runtime/theme-preferences.mjs
+!runtime/appearance-presets.json
 !runtime/validate-safe-css-file.mjs
 
 # local agent context

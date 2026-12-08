@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { cssPredicateManifest } from "./css-predicate-cache.mjs";
 import { adaptWindowsHomeCss } from "./windows-home-css.mjs";
 import { adaptWindowsReducedMotionCss } from "./windows-motion-css.mjs";
+import { validateAppearancePresets } from "../runtime/theme-preferences.mjs";
 
 const toolsRoot = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(toolsRoot, "..");
@@ -141,7 +142,19 @@ const sourceImageMetadata = await fs.readFile(
   path.join(projectRoot, "runtime", "image-metadata.mjs"),
   "utf8",
 );
+const sourceAppearancePresets = await fs.readFile(
+  path.join(projectRoot, "runtime", "appearance-presets.json"),
+  "utf8",
+);
+if (Buffer.byteLength(sourceAppearancePresets, "utf8") > 64 * 1024) {
+  throw new Error("runtime/appearance-presets.json exceeds the catalog size limit");
+}
+validateAppearancePresets(JSON.parse(sourceAppearancePresets));
 const outputs = [
+  {
+    content: sourceAppearancePresets,
+    paths: ["macos/assets/appearance-presets.json", "windows/assets/appearance-presets.json"],
+  },
   {
     content: await fs.readFile(path.join(projectRoot, "runtime", "cdp-json.mjs"), "utf8"),
     paths: ["macos/assets/cdp-json.mjs", "windows/assets/cdp-json.mjs"],
