@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.24
+
+- 修复原生锚定会话预览卡片偏到窗口左上角的问题；仅将模糊滤镜移至实际卡片，保留公开主题部件、社区滤镜值、背景与文字样式（[#469](https://github.com/Fei-Away/Codex-Dream-Skin/issues/469)、[#480](https://github.com/Fei-Away/Codex-Dream-Skin/pull/480)，感谢 @LingYingNX）。
+- 本版同时包含 Windows 托盘进程识别修复。完整说明见 [v1.5.24 发布说明](../docs/releases/v1.5.24.md)。
+
 ## 1.5.23
 
 - 修复源码安装器（`Install Codex Dream Skin.command`）在安装成功后启动失败（如 CDP 超时，#448）时回滚并删除刚安装的引擎、而 `config.toml` 已被固定 `appearanceTheme`，导致无法使用 Restore 的问题。现在安装与启动分开处理：启动失败仍返回非零退出码，但保留已安装、可恢复的引擎。感谢 @thejesh23（[#471](https://github.com/Fei-Away/Codex-Dream-Skin/pull/471)）。

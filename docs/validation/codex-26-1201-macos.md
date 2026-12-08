@@ -71,7 +71,14 @@ otherwise outranks an unlayered reset and reproduces the error.
 A second comparison focuses the app's actual `interestfor` trigger and confirms
 that native focus interest opens the card without calling `showPopover()`.
 The same before, candidate and restored positions are reproduced through that
-activation path. Pointer-hover and Windows acceptance remain outstanding.
+activation path. A later native pointer comparison moves the mouse over the
+bottom-row `interestfor` trigger through CDP without focusing it or calling
+`showPopover()`. With `:hover`, `:interest-source` and `:popover-open` confirmed,
+the card moves from `[2, 0, 320, 34.5]` to `[334, 782, 320, 34.5]` under the
+default, alpha-off and both community-filter cases, and returns to the origin
+after removing the candidate styles. Colors, dimensions, content length and
+public part placement remain unchanged. Moving the pointer away closes the
+card. Windows native candidate acceptance remains outstanding.
 Temporary styles, root alpha, focus and popover state were restored after each
 comparison. The candidate does not relocate public theme parts or change native
 trigger, focus or positioning declarations.
