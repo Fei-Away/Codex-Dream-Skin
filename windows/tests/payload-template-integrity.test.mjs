@@ -46,6 +46,7 @@ const PLACEHOLDERS = [
   "__DREAM_SKIN_ART_JSON__",
   "__DREAM_SKIN_THEME_JSON__",
   "__DREAM_SKIN_VERSION_JSON__",
+  "__DREAM_SKIN_APPEARANCE_PRESETS_JSON__",
   "__DREAM_SKIN_STYLE_REVISION_JSON__",
   "__DREAM_SKIN_PAYLOAD_REVISION_JSON__",
 ];
@@ -199,7 +200,7 @@ test("Windows payload uses the same compiled Safe CSS cascade as macOS", async (
     const loaded = await loadPayload(themeDir);
     const captured = extractPayloadArguments(loaded.payload);
     assert.equal(loaded.safeCssStatus, "validated");
-    assert.match(captured.cssText, /@layer dreamskin-accessibility, dreamskin-community;/);
+    assert.match(captured.cssText, /@layer dreamskin-accessibility, dreamskin-appearance, dreamskin-community;/);
     assert.match(captured.cssText, /@layer dreamskin-community\s*\{/);
     assert.ok(captured.cssText.includes("background-color: #123456 !important;"));
     assert.ok(captured.cssText.includes("background-image: none !important;"));
@@ -221,6 +222,7 @@ test("the payload build refuses to emit a corrupted script", async () => {
     .replace("__DREAM_SKIN_CSS_JSON__", () => '""')
     .replace("__DREAM_SKIN_ART_JSON__", () => '""')
     .replace("__DREAM_SKIN_VERSION_JSON__", () => '"0"')
+    .replace("__DREAM_SKIN_APPEARANCE_PRESETS_JSON__", () => '{}')
     .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", () => '"0"')
     .replace("__DREAM_SKIN_PAYLOAD_REVISION_JSON__", () => '"0"');
 

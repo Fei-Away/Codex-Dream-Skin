@@ -2,6 +2,7 @@
 
 ## 1.5.26
 
+- 新增原生“外观…”编辑器，支持侧栏、会话、输入框及焦点状态的区域透明度、七套玻璃预设、小数输入、实时预览与按主题保存的命名方案；打开时保留原设置，取消撤销本次预览（[#483](https://github.com/Fei-Away/Codex-Dream-Skin/pull/483)，感谢 @pretendhigh 在 #434、#474 中的贡献）。
 - 诊断 DOM 采集仅保留登记的结构信息，写入前移除任意属性、ID、类名哈希、私人路由及错误内容（[#492](https://github.com/Fei-Away/Codex-Dream-Skin/pull/492)）。
 - 在解析本地 CDP 发现响应前限制读取大小、目标数量和字段长度，拒绝损坏或重定向响应，保留现有身份验证（[#280](https://github.com/Fei-Away/Codex-Dream-Skin/issues/280)，JavaScript 注入器部分）。
 - 修复附件移除按钮被主题覆盖原生实色配色、悬停时对比度下降的问题，保留原生焦点与点击行为（[#468](https://github.com/Fei-Away/Codex-Dream-Skin/pull/468)，感谢 @X-Immortal）。

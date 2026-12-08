@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { fetchCdpJson } from "../assets/cdp-json.mjs";
-import { readThemeTransparency, themePreferencesPath } from "../assets/theme-preferences.mjs";
+import { readThemePreferences, validateAppearancePresets, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants, watch as watchFs } from "node:fs";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -54,6 +54,28 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CDP_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const MAX_ART_BYTES = 10 * 1024 * 1024;
 const MAX_SAFE_CSS_BYTES = 256 * 1024;
+export async function loadAppearancePresets(catalogPath = path.join(root, "assets", "appearance-presets.json")) {
+  const maximum = 64 * 1024;
+  let handle;
+  try {
+    handle = await fs.open(catalogPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size < 1 || stat.size > maximum) throw new Error("Invalid appearance preset catalog");
+    const bytes = Buffer.alloc(maximum + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const result = await handle.read(bytes, length, bytes.length - length, null);
+      if (!result.bytesRead) break;
+      length += result.bytesRead;
+    }
+    if (length > maximum) throw new Error("Invalid appearance preset catalog");
+    return validateAppearancePresets(JSON.parse(bytes.subarray(0, length).toString("utf8")));
+  } catch {
+    throw new Error("Appearance preset catalog unavailable or invalid");
+  } finally {
+    await handle?.close();
+  }
+}
 const OPERATION_UI_HOST_ID = "chatgpt-dream-skin-operation";
 const OPERATION_UI_REGISTRY_KEY = "__CHATGPT_DREAM_SKIN_OPERATION_UI__";
 const OPERATION_KINDS = new Set(["apply", "pause", "switch"]);
@@ -720,8 +742,15 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
       line: normalizeThemeColor(rawColors?.line, "rgba(124, 255, 70, .28)"),
     },
   };
-  const userTransparency = await readThemeTransparency(theme.id, { preferencesPath: themePreferencesPath("darwin"), ...preferenceOptions });
-  if (userTransparency !== undefined) theme.userTransparency = userTransparency;
+  const preferences = await readThemePreferences(theme.id, { preferencesPath: themePreferencesPath("darwin"), ...preferenceOptions });
+  for (const [key, target] of Object.entries({
+    transparency: "userTransparency", surfaceTransparency: "userSurfaceTransparency",
+    appearanceOverrides: "userAppearanceOverrides", appearancePreset: "userAppearancePreset",
+    appearancePresetEditable: "userAppearancePresetEditable", transparencyEnabled: "transparencyEnabled",
+    followTheme: "followTheme",
+  })) {
+    if (Object.hasOwn(preferences, key)) theme[target] = preferences[key];
+  }
   if (appearance !== undefined) theme.appearance = appearance;
   if (Object.values(art).some((value) => value !== undefined)) {
     theme.art = Object.fromEntries(Object.entries(art).filter(([, value]) => value !== undefined));
@@ -773,6 +802,7 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
       safeCssRuntime: safeCss?.runtimeSource ?? "",
       safeCssPath: safeCss?.path ?? null,
       safeCssStatus: safeCss ? "validated" : "none",
+      preferences,
       theme,
     };
   } finally {
@@ -786,13 +816,14 @@ async function loadStaticPayloadAssets() {
     staticPayloadAssets = Promise.all([
       fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
       fs.readFile(path.join(root, "assets", "renderer-inject.js"), "utf8"),
+      loadAppearancePresets(),
     ]).catch((error) => {
       staticPayloadAssets = null;
       throw error;
     });
   }
-  const [css, template] = await staticPayloadAssets;
-  return { css, template, cacheHit };
+  const [css, template, appearancePresets] = await staticPayloadAssets;
+  return { css, template, appearancePresets, cacheHit };
 }
 
 function invalidateStaticPayloadAssets() {
@@ -805,9 +836,10 @@ export async function loadPayload(themeDir, preferenceOptions = {}) {
     loadStaticPayloadAssets(),
     loadTheme(themeDir, preferenceOptions),
   ]);
-  const { css, template } = staticAssets;
+  const { css, template, appearancePresets } = staticAssets;
   const { art, extension, safeCssRuntime, safeCssStatus, theme } = loaded;
   const combinedCss = safeCssRuntime ? `${css}\n${safeCssRuntime}\n` : css;
+  if (safeCssRuntime) theme.communityCssOffset = css.length + 1;
   const styleRevision = createHash("sha256").update(combinedCss).digest("hex").slice(0, 20);
   const artMetadata = readImageMetadata(art, extension);
   if (!artMetadata) {
@@ -823,6 +855,7 @@ export async function loadPayload(themeDir, preferenceOptions = {}) {
     .update(SKIN_VERSION)
     .update(combinedCss)
     .update(template)
+    .update(JSON.stringify(appearancePresets))
     .update(JSON.stringify(theme))
     .digest("hex")
     .slice(0, 20);
@@ -835,6 +868,7 @@ export async function loadPayload(themeDir, preferenceOptions = {}) {
     .replace("__DREAM_SKIN_ART_JSON__", () => JSON.stringify(artDataUrl))
     .replace("__DREAM_SKIN_THEME_JSON__", () => JSON.stringify(theme))
     .replace("__DREAM_SKIN_VERSION_JSON__", () => JSON.stringify(SKIN_VERSION))
+    .replace("__DREAM_SKIN_APPEARANCE_PRESETS_JSON__", () => JSON.stringify(appearancePresets))
     .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", () => JSON.stringify(styleRevision))
     .replace("__DREAM_SKIN_PAYLOAD_REVISION_JSON__", () => JSON.stringify(revision));
   assertPayloadIntegrity(payload);
@@ -843,6 +877,7 @@ export async function loadPayload(themeDir, preferenceOptions = {}) {
     payload,
     revision,
     safeCssStatus,
+    preferences: loaded.preferences,
     theme,
     timings: {
       buildMs: Number((performance.now() - startedAt).toFixed(3)),
@@ -1549,7 +1584,7 @@ function watchPayloadSources(themeDir, onDirty) {
       watcher = watchFs(directory, { persistent: false }, (_event, filename) => {
         const name = filename ? String(filename) : "";
         const staticChanged = directory === assetsRoot &&
-          (!name || name === "dream-skin.css" || name === "renderer-inject.js");
+          (!name || name === "dream-skin.css" || name === "renderer-inject.js" || name === "appearance-presets.json");
         if (kind === "static" && !staticChanged) return;
         if (kind === "preferences" && name && name !== "theme-preferences.json") return;
         onDirty({ staticChanged });
@@ -1671,6 +1706,9 @@ async function runWatch(options) {
   let stopping = false;
   let reloadTimer = null;
   let reloadChain = Promise.resolve();
+  let refreshGeneration = 0;
+  let lastPreferenceAuditAt = 0;
+  let lastPayloadAuditAt = 0;
   let discoveryDelayMs = DISCOVERY_BACKOFF.initialMs;
   let lastListErrorAt = 0;
   let discoveryOutageSince = 0;
@@ -1808,8 +1846,9 @@ async function runWatch(options) {
     wakeControlLoop();
   };
 
-  const refreshPayload = async () => {
+  const refreshPayload = async (generation = refreshGeneration) => {
     const refreshEpoch = mutationEpoch;
+    const superseded = () => !activeOperation && generation !== refreshGeneration;
     let next;
     try {
       next = await loadPayload(options.themeDir);
@@ -1829,7 +1868,9 @@ async function runWatch(options) {
       }));
       throw error;
     }
-    if (next.revision === current.revision) return;
+    if (superseded()) return;
+    if (next.revision === current.revision && ![...sessions.values()].some((record) =>
+      !record.session.closed && record.appliedRevision !== next.revision)) return;
     current = next;
     if (controlOnly || mutationEpoch !== refreshEpoch) {
       console.log(`[dream-skin] staged theme ${current.theme.id} while skin is paused`);
@@ -1838,6 +1879,8 @@ async function runWatch(options) {
     for (const record of sessions.values()) {
       const { session } = record;
       if (session.closed) continue;
+      if (superseded()) break;
+      if (record.appliedRevision === next.revision) continue;
       const externalOperation = activeOperation;
       const operationToken = externalOperation?.token ?? nextOperationToken();
       record.operationToken = operationToken;
@@ -1846,32 +1889,39 @@ async function runWatch(options) {
         await presentOperationUi(
           session, operationToken, "loading", `正在应用「${current.theme.name}」…`,
         );
-        if (controlOnly || mutationEpoch !== refreshEpoch) continue;
+        if (controlOnly || mutationEpoch !== refreshEpoch || superseded()) continue;
         const nextIdentifier = await registerEarlyForRecord(
-          record, current.payload, current.revision,
+          record, next.payload, next.revision,
         );
-        if (controlOnly || mutationEpoch !== refreshEpoch) {
+        if (controlOnly || mutationEpoch !== refreshEpoch || superseded()) {
           await removeEarlyIdentifier(record, nextIdentifier);
           continue;
         }
         if (record.earlyScriptId) {
           await removeEarlyIdentifier(record, record.earlyScriptId);
         }
+        if (controlOnly || mutationEpoch !== refreshEpoch || superseded()) {
+          await removeEarlyIdentifier(record, nextIdentifier);
+          continue;
+        }
         record.earlyScriptId = nextIdentifier;
         record.needsLoadFallback = !nextIdentifier;
-        await applyToSession(session, current.payload);
-        if (controlOnly || mutationEpoch !== refreshEpoch) continue;
+        await applyToSession(session, next.payload);
+        if (controlOnly || mutationEpoch !== refreshEpoch || superseded()) continue;
         const verification = await waitForVerifiedSession(
           session,
           Math.min(options.timeoutMs, 8000),
-          current.theme.id,
-          current.revision,
+          next.theme.id,
+          next.revision,
         );
         if (!verification?.pass) throw new Error("Theme refresh verification failed");
+        if (controlOnly || mutationEpoch !== refreshEpoch || superseded()) continue;
+        record.appliedRevision = next.revision;
         if (!externalOperation) {
           await presentOperationUi(session, operationToken, "success", `已应用「${current.theme.name}」`);
         }
       } catch (error) {
+        record.appliedRevision = null;
         record.needsLoadFallback = true;
         if (!externalOperation) {
           await presentOperationUi(session, operationToken, "error", "主题切换失败，未确认应用");
@@ -1879,15 +1929,20 @@ async function runWatch(options) {
         console.error(`[dream-skin] theme refresh failed: ${error.message}`);
       }
     }
-    console.log(`[dream-skin] refreshed theme ${current.theme.id} (${current.timings.buildMs}ms)`);
+    const verified = sessions.size > 0 && [...sessions.values()].every((record) =>
+      !record.session.closed && record.appliedRevision === next.revision);
+    console.log(verified
+      ? `[dream-skin] refreshed verified theme ${next.theme.id} (${next.timings.buildMs}ms)`
+      : `[dream-skin] staged theme ${next.theme.id}; renderer verification pending`);
   };
 
   const queuePayloadRefresh = ({ staticChanged = false } = {}) => {
+    const generation = ++refreshGeneration;
     if (staticChanged) invalidateStaticPayloadAssets();
     if (reloadTimer) clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      reloadChain = reloadChain.then(refreshPayload).catch((error) => {
+      reloadChain = reloadChain.then(() => refreshPayload(generation)).catch((error) => {
         console.error(`[dream-skin] theme reload failed: ${error.message}`);
       });
     }, 45);
@@ -1986,6 +2041,24 @@ async function runWatch(options) {
         await waitForControlOperation();
         continue;
       }
+      if (Date.now() - lastPreferenceAuditAt >= 1000) {
+        lastPreferenceAuditAt = Date.now();
+        const preferences = await readThemePreferences(current.theme.id, {
+          preferencesPath: themePreferencesPath("darwin"),
+        });
+        const auditDue = Date.now() - lastPayloadAuditAt >= 30000;
+        if (auditDue || JSON.stringify(preferences) !== JSON.stringify(current.preferences)
+          || [...sessions.values()].some((record) => !record.session.closed && record.appliedRevision !== current.revision)) {
+          if (auditDue) {
+            lastPayloadAuditAt = Date.now();
+            invalidateStaticPayloadAssets();
+          }
+          reloadChain = reloadChain.then(() => refreshPayload()).catch((error) => {
+            console.error(`[dream-skin] theme audit failed: ${error.message}`);
+          });
+          await reloadChain;
+        }
+      }
       let targets = [];
       try {
         targets = await listAppTargets(options.port);
@@ -2041,6 +2114,7 @@ async function runWatch(options) {
             needsLoadFallback: false,
             operationToken: null,
             operationExternal: false,
+            appliedRevision: null,
           };
           connectionEpoch = mutationEpoch;
           sessions.set(target.id, record);
@@ -2133,7 +2207,8 @@ async function runWatch(options) {
             current.theme.id,
             current.revision,
           );
-          if (!verification?.pass) throw new Error("Initial theme verification failed");
+          if (!verification?.pass || verification.revision !== current.revision) throw new Error("Initial theme verification failed");
+          record.appliedRevision = current.revision;
           if (recoveryOperation && !activeOperation
             && pauseRecovery?.token === recoveryOperation.token) {
             await presentOperationUi(

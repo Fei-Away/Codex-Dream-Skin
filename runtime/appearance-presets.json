@@ -1,0 +1,172 @@
+{
+  "author": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 50,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#67DCE7",
+      "borderOpacity": 35,
+      "shell": "dark",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
+      "composerBlur": 9,
+      "menuBlur": 9,
+      "menuTransparency": 40
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 90,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 40,
+      "composerFocused": 40
+    }
+  },
+  "hacker-green": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 60,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#00c800",
+      "borderOpacity": 90,
+      "shell": "dark",
+      "composerColor": "#266d3c",
+      "menuColor": "#266d3c",
+      "composerBlur": 9,
+      "menuBlur": 9,
+      "menuTransparency": 80,
+      "caretColor": "#96ff00"
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 90,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 80,
+      "composerFocused": 80
+    }
+  },
+  "heavy-frost": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 25,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#4f8cff",
+      "borderOpacity": 35,
+      "shell": "dark",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
+      "composerBlur": 36,
+      "menuBlur": 36,
+      "menuTransparency": 45
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 100,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 45,
+      "composerFocused": 45
+    }
+  },
+  "night-glaze": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 25,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#4f8cff",
+      "borderOpacity": 35,
+      "shell": "dark",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
+      "composerBlur": 22,
+      "menuBlur": 22,
+      "menuTransparency": 60
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 100,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 60,
+      "composerFocused": 60
+    }
+  },
+  "readability-first": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 25,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#4f8cff",
+      "borderOpacity": 35,
+      "shell": "dark",
+      "composerColor": "#0d1524",
+      "menuColor": "#0d1524",
+      "composerBlur": 24,
+      "menuBlur": 24,
+      "menuTransparency": 40
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 100,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 40,
+      "composerFocused": 40
+    }
+  },
+  "true-color": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 25,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#4f8cff",
+      "borderOpacity": 35,
+      "shell": "dark",
+      "composerColor": "#67DCE7",
+      "menuColor": "#67DCE7",
+      "composerBlur": 18,
+      "menuBlur": 18,
+      "menuTransparency": 50
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 100,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 50,
+      "composerFocused": 50
+    }
+  },
+  "purple-mood": {
+    "appearanceOverrides": {
+      "overlayColor": "#000000",
+      "overlayOpacity": 50,
+      "textColor": "#ffffff",
+      "mutedColor": "#c5cbd7",
+      "accentColor": "#b388ff",
+      "borderOpacity": 90,
+      "shell": "dark",
+      "composerColor": "#533b78",
+      "menuColor": "#533b78",
+      "composerBlur": 9,
+      "menuBlur": 9,
+      "menuTransparency": 80,
+      "caretColor": "#b388ff"
+    },
+    "transparency": 100,
+    "surfaceTransparency": {
+      "sidebar": 90,
+      "message": 100,
+      "messageFocused": 100,
+      "composer": 80,
+      "composerFocused": 80
+    }
+  }
+}

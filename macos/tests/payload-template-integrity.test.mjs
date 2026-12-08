@@ -188,7 +188,7 @@ test("payload injects only the compiled Safe CSS cascade, on both clients", asyn
   const loaded = await loadPayload(directory);
   const captured = readPayloadArguments(loaded.payload);
   assert.equal(loaded.safeCssStatus, "validated");
-  assert.match(captured.cssText, /@layer dreamskin-accessibility, dreamskin-community;/);
+  assert.match(captured.cssText, /@layer dreamskin-accessibility, dreamskin-appearance, dreamskin-community;/);
   assert.match(captured.cssText, /@layer dreamskin-community\s*\{/);
   for (const declaration of [
     "background-color: #123456 !important;",
@@ -268,9 +268,10 @@ test("the macOS injector builds payloads with function replacements only", async
     "__DREAM_SKIN_ART_JSON__",
     "__DREAM_SKIN_THEME_JSON__",
     "__DREAM_SKIN_VERSION_JSON__",
+    "__DREAM_SKIN_APPEARANCE_PRESETS_JSON__",
     "__DREAM_SKIN_STYLE_REVISION_JSON__",
     "__DREAM_SKIN_PAYLOAD_REVISION_JSON__",
-  ], "all six payload placeholders must still be substituted");
+  ], "all seven payload placeholders must still be substituted");
 });
 
 test.after(async () => {

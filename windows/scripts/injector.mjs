@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { fetchCdpJson } from "../assets/cdp-json.mjs";
-import { readThemeTransparency, themePreferencesPath } from "../assets/theme-preferences.mjs";
+import { readThemePreferences, validateAppearancePresets, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -48,6 +48,28 @@ const SKIN_VERSION = "1.5.26";
 export { SKIN_VERSION };
 const MAX_ART_BYTES = 10 * 1024 * 1024;
 const MAX_SAFE_CSS_BYTES = 256 * 1024;
+export async function loadAppearancePresets(catalogPath = path.join(root, "assets", "appearance-presets.json")) {
+  const maximum = 64 * 1024;
+  let handle;
+  try {
+    handle = await fs.open(catalogPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size < 1 || stat.size > maximum) throw new Error("Invalid appearance preset catalog");
+    const bytes = Buffer.alloc(maximum + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const result = await handle.read(bytes, length, bytes.length - length, null);
+      if (!result.bytesRead) break;
+      length += result.bytesRead;
+    }
+    if (length > maximum) throw new Error("Invalid appearance preset catalog");
+    return validateAppearancePresets(JSON.parse(bytes.subarray(0, length).toString("utf8")));
+  } catch {
+    throw new Error("Appearance preset catalog unavailable or invalid");
+  } finally {
+    await handle?.close();
+  }
+}
 const STRONG_THEME_AUDIT_MS = 30000;
 const MIN_RENDERER_VIEWPORT_WIDTH = 320;
 const MIN_RENDERER_VIEWPORT_HEIGHT = 240;
@@ -576,8 +598,16 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
     explicitColorKeys: rawColors ? colorKeys.filter((key) => Object.hasOwn(rawColors, key)) : [],
     colors,
   };
-  const userTransparency = await readThemeTransparency(theme.id, { preferencesPath: themePreferencesPath("win32"), ...preferenceOptions });
-  if (userTransparency !== undefined) theme.userTransparency = userTransparency;
+  const preferences = await readThemePreferences(theme.id, { preferencesPath: themePreferencesPath("win32"), ...preferenceOptions });
+  for (const [key, target] of Object.entries({
+    transparency: "userTransparency", surfaceTransparency: "userSurfaceTransparency",
+    appearanceOverrides: "userAppearanceOverrides", appearancePreset: "userAppearancePreset",
+    appearancePresetEditable: "userAppearancePresetEditable", transparencyEnabled: "transparencyEnabled",
+    followTheme: "followTheme",
+  })) {
+    if (Object.hasOwn(preferences, key)) theme[target] = preferences[key];
+  }
+  const appearancePresets = await loadAppearancePresets();
   const [themeStat, imageStat, safeCss] = await Promise.all([
     fs.stat(themePath),
     fs.stat(realImagePath),
@@ -599,7 +629,8 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
   theme.artMetadata = artMetadata;
   const fingerprint = createHash("sha256")
     .update(themeText, "utf8")
-    .update(JSON.stringify({ userTransparency: theme.userTransparency }))
+    .update(JSON.stringify(preferences))
+    .update(JSON.stringify(appearancePresets))
     .update("\0")
     .update(imageBytes)
     .update("\0")
@@ -615,6 +646,8 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
     safeCssPath: safeCss?.path ?? null,
     safeCssStatus: safeCss ? "validated" : "none",
     fingerprint,
+    preferences,
+    appearancePresets,
     sourceStamp: `${themeStat.size}:${themeStat.mtimeMs}:${imageStat.size}:${imageStat.mtimeMs}:` +
       (safeCss ? `${safeCss.stat.size}:${safeCss.stat.mtimeMs}` : "none"),
   };
@@ -628,6 +661,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   ]);
   const combinedCss = loadedTheme.safeCssRuntime
     ? `${css}\n${loadedTheme.safeCssRuntime}\n` : css;
+  if (loadedTheme.safeCssRuntime) loadedTheme.theme.communityCssOffset = css.length + 1;
   const extension = path.extname(loadedTheme.imagePath).toLowerCase();
   const mime = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg"
     : extension === ".webp" ? "image/webp" : "image/png";
@@ -639,6 +673,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
     .update(SKIN_VERSION)
     .update(combinedCss)
     .update(template)
+    .update(JSON.stringify(loadedTheme.appearancePresets))
     .update(JSON.stringify(loadedTheme.theme))
     .digest("hex")
     .slice(0, 20);
@@ -653,6 +688,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
     .replace("__DREAM_SKIN_ART_JSON__", () => JSON.stringify(artDataUrl))
     .replace("__DREAM_SKIN_THEME_JSON__", () => JSON.stringify(loadedTheme.theme))
     .replace("__DREAM_SKIN_VERSION_JSON__", () => JSON.stringify(SKIN_VERSION))
+    .replace("__DREAM_SKIN_APPEARANCE_PRESETS_JSON__", () => JSON.stringify(loadedTheme.appearancePresets))
     .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", () => JSON.stringify(styleRevision))
     .replace("__DREAM_SKIN_PAYLOAD_REVISION_JSON__", () => JSON.stringify(revision));
   // Defence in depth for every caller, not just --check-payload: a template
@@ -1603,10 +1639,10 @@ async function runWatch(options) {
           const now = Date.now();
           let shouldAudit = !loadedPayload || now - lastStrongThemeAuditAt >= STRONG_THEME_AUDIT_MS;
           if (!shouldAudit) {
-            const userTransparency = await readThemeTransparency(loadedPayload.theme.id, {
+            const preferences = await readThemePreferences(loadedPayload.theme.id, {
               preferencesPath: themePreferencesPath("win32"),
             });
-            shouldAudit = userTransparency !== loadedPayload.theme.userTransparency;
+            shouldAudit = JSON.stringify(preferences) !== JSON.stringify(loadedPayload.preferences);
           }
           if (!shouldAudit) {
             try {
@@ -1637,6 +1673,7 @@ async function runWatch(options) {
       paused = nextPaused;
 
       if (pauseChanged || payloadChanged) {
+        let verifiedTargets = 0;
         for (const [id, session] of sessions) {
           try {
             const previousEarlyScript = earlyScripts.get(id);
@@ -1665,6 +1702,12 @@ async function runWatch(options) {
               else earlyScripts.delete(id);
               await removeEarlyPayload(session, previousEarlyScript);
               await applyToSession(session, loadedPayload.payload);
+              const verification = await waitForVerifiedSession(
+                session, id, Math.min(options.timeoutMs, 8000),
+                loadedPayload.theme.id, loadedPayload.revision,
+              );
+              if (!verification?.pass) throw new Error("Theme refresh verification failed");
+              verifiedTargets += 1;
             }
           } catch (error) {
             console.error(`[dream-skin] live theme update failed for ${id}: ${error.message}`);
@@ -1676,7 +1719,8 @@ async function runWatch(options) {
             sessions.delete(id);
           }
         }
-        console.log(paused ? "[dream-skin] paused" : `[dream-skin] active theme ${loadedPayload.theme.id}`);
+        if (paused) console.log("[dream-skin] paused");
+        else if (verifiedTargets > 0) console.log(`[dream-skin] active theme ${loadedPayload.theme.id} (${verifiedTargets} verified renderers)`);
       }
 
       const activeIds = new Set(targets.map((target) => target.id));
@@ -1742,6 +1786,13 @@ async function runWatch(options) {
           }
           if (paused) await removeFromSession(session);
           else if (!earlyApplied) await applyToSession(session, loadedPayload.payload);
+          if (!paused) {
+            const verification = await waitForVerifiedSession(
+              session, target.id, Math.min(options.timeoutMs, 8000),
+              loadedPayload.theme.id, loadedPayload.revision,
+            );
+            if (!verification?.pass) throw new Error("Initial theme verification failed");
+          }
           sessions.set(target.id, session);
           if (earlyScriptId) earlyScripts.set(target.id, earlyScriptId);
           targetFailures.delete(target.id);
