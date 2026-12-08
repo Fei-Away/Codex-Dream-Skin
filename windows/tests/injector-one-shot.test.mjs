@@ -18,6 +18,8 @@ const server = http.createServer((request, response) => {
   if (request.url === "/json/version") {
     versionRequests += 1;
     response.end(JSON.stringify({
+      Browser: "Chrome/151.0.0.0",
+      "Protocol-Version": "1.3",
       webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/test-browser`,
     }));
     return;
@@ -32,12 +34,12 @@ await new Promise((resolve, reject) => {
 });
 port = server.address().port;
 
-const runMode = (mode) => new Promise((resolve, reject) => {
+const runMode = (mode, browserId = "test-browser") => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, [
     injectorPath,
     mode,
     "--port", String(port),
-    "--browser-id", "test-browser",
+    "--browser-id", browserId,
     "--timeout-ms", "250",
   ], { stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
@@ -59,6 +61,11 @@ try {
       `${mode} must pass its expected Browser ID into one-shot target discovery.`);
     assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /options is not defined/,
       `${mode} must not reference a CLI options binding outside its lexical scope.`);
+    assert.doesNotMatch(result.stderr, /CDP discovery:/,
+      `${mode} must accept the complete discovery fixture before checking browser identity.`);
+    const mismatch = await runMode(mode, "different-browser");
+    assert.notEqual(mismatch.code, 0);
+    assert.match(mismatch.stderr, /CDP browser identity changed from different-browser to test-browser/);
   }
 } finally {
   await new Promise((resolve) => server.close(resolve));
