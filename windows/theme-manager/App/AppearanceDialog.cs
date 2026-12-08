@@ -12,8 +12,8 @@ internal sealed class AppearanceDialog : Form
     private readonly Func<Exception, string> errorText;
     private readonly System.Windows.Forms.Timer previewTimer = new() { Interval = 180 };
     private readonly ToolTip help = new();
-    private readonly Label status = new() { AutoSize = true, ForeColor = SystemColors.ControlText };
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly Label status = NativeUi.Label("");
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Margin = new Padding(0), TabIndex = 0 };
     private readonly List<Action> refreshControls = [];
     private JsonObject draft => session.Draft;
     private bool refreshing;
@@ -34,11 +34,13 @@ internal sealed class AppearanceDialog : Form
             id => Copy($"{PresetTitle(id)} Profile", $"{PresetTitle(id)}方案"));
 
         Text = Copy($"Appearance · {theme.Name}", $"外观 · {theme.Name}");
+        AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(660, 580);
-        MinimumSize = new Size(520, 470);
-        MinimizeBox = MaximizeBox = ShowInTaskbar = false;
+        ClientSize = new Size(720, 620);
+        MinimumSize = new Size(620, 480);
+        MinimizeBox = ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
+        NativeUi.FitOnLoad(this);
 
         AddPresets(AddGroup(Copy("Profiles", "外观方案")));
         var wallpaper = AddGroup(Copy("Wallpaper", "壁纸"));
@@ -52,38 +54,50 @@ internal sealed class AppearanceDialog : Form
         AddColor(colors, "caretColor", Copy("Input caret color", "输入光标颜色"), "#F3F4F6");
         AddColor(colors, "accentColor", Copy("Accent color", "强调色"), "#67DCE7");
 
-        var glass = AddGroup(Copy("Glass & Transparency", "玻璃与透明度"));
+        var glass = AddGroup(Copy("Glass", "玻璃"));
+        AddSection(glass, Copy("Input box", "输入框"));
         AddColor(glass, "composerColor", Copy("Input box background", "输入框底色"), "#20232C");
         AddAppearanceNumber(glass, "composerBlur", Copy("Input box blur (px)", "输入框模糊（px）"), 60, 0);
+        AddSection(glass, Copy("Menus & borders", "菜单与边框"));
         AddColor(glass, "menuColor", Copy("Menu background", "菜单底色"), "#20232C");
         AddAppearanceNumber(glass, "menuBlur", Copy("Menu blur (px)", "菜单模糊（px）"), 60, 0);
         AddAppearanceNumber(glass, "menuTransparency", Copy("Menu transparency (%)", "菜单透明度（%）"), 100, 30);
         AddAppearanceNumber(glass, "borderOpacity", Copy("Border opacity (%)", "边框不透明度（%）"), 100, 14);
-        AddTransparencyModes(glass);
-        AddSurface(glass, null, Copy("Global transparency (%)", "全局透明度（%）"), theme.AuthoredTransparency);
-        AddSurface(glass, "sidebar", Copy("Left sidebar (%)", "左侧栏（%）"), theme.AuthoredTransparency);
-        AddSurface(glass, "message", Copy("Conversation (%)", "会话信息卡片（%）"), theme.AuthoredTransparency);
-        AddSurface(glass, "messageFocused", Copy("Conversation · selected (%)", "会话信息卡片 · 选中（%）"), theme.AuthoredTransparency);
-        AddSurface(glass, "composer", Copy("Input box (%)", "输入框（%）"), theme.AuthoredTransparency);
-        AddSurface(glass, "composerFocused", Copy("Input box · selected (%)", "输入框 · 选中（%）"), theme.AuthoredTransparency);
+        var transparency = AddGroup(Copy("Transparency", "透明度"));
+        AddTransparencyModes(transparency);
+        AddSurface(transparency, null, Copy("Global transparency (%)", "全局透明度（%）"), theme.AuthoredTransparency);
+        AddSection(transparency, Copy("Areas", "区域设置"));
+        AddSurface(transparency, "sidebar", Copy("Left sidebar (%)", "左侧栏（%）"), theme.AuthoredTransparency);
+        AddSurface(transparency, "message", Copy("Conversation (%)", "会话信息卡片（%）"), theme.AuthoredTransparency);
+        AddSurface(transparency, "messageFocused", Copy("Conversation · selected (%)", "会话信息卡片 · 选中（%）"), theme.AuthoredTransparency);
+        AddSurface(transparency, "composer", Copy("Input box (%)", "输入框（%）"), theme.AuthoredTransparency);
+        AddSurface(transparency, "composerFocused", Copy("Input box · selected (%)", "输入框 · 选中（%）"), theme.AuthoredTransparency);
 
-        var save = new Button { Text = Copy("Save", "保存"), AutoSize = true };
-        var cancel = new Button { Text = Copy("Cancel", "取消"), AutoSize = true, DialogResult = DialogResult.Cancel };
-        var actions = new FlowLayoutPanel
+        var save = NativeUi.ActionButton(Copy("Save", "保存"));
+        var cancel = NativeUi.ActionButton(Copy("Cancel", "取消"));
+        cancel.DialogResult = DialogResult.Cancel;
+        var actions = NativeUi.DialogActions(save, cancel);
+        actions.TabIndex = 1;
+        var layout = new TableLayoutPanel
         {
-            AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false, Margin = new Padding(0, 6, 0, 0),
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(20),
         };
-        actions.Controls.Add(cancel);
-        actions.Controls.Add(save);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(tabs, 0, 0);
-        layout.Controls.Add(status, 0, 1);
-        layout.Controls.Add(actions, 0, 2);
-        layout.Resize += (_, _) => status.MaximumSize = new Size(Math.Max(200, layout.ClientSize.Width - 30), 0);
+        var heading = NativeUi.Label(theme.Name);
+        heading.Font = new Font(Font, FontStyle.Bold);
+        heading.Margin = new Padding(0, 0, 0, 16);
+        layout.Controls.Add(heading, 0, 0);
+        NativeUi.WrapInCell(layout, heading);
+        layout.Controls.Add(tabs, 0, 1);
+        status.Text = Copy("Changes preview in Codex. Save to keep your settings.", "改动会在 Codex 中预览，保存后保留设置。");
+        status.Margin = new Padding(0, 12, 0, 0);
+        layout.Controls.Add(status, 0, 2);
+        NativeUi.WrapInCell(layout, status);
+        layout.Controls.Add(actions, 0, 3);
         Controls.Add(layout);
         AcceptButton = save;
         CancelButton = cancel;
@@ -108,14 +122,19 @@ internal sealed class AppearanceDialog : Form
 
     private TableLayoutPanel AddGroup(string label)
     {
-        var page = new TabPage(label) { AutoScroll = true, UseVisualStyleBackColor = true };
+        var page = new TabPage(label)
+        {
+            AutoScroll = true, UseVisualStyleBackColor = true, Padding = new Padding(0),
+            TabIndex = tabs.TabPages.Count,
+        };
         var table = new TableLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-            ColumnCount = 3, Padding = new Padding(8),
+            ColumnCount = 3, Padding = new Padding(16), Margin = new Padding(0),
         };
-        for (var column = 0; column < 3; column++)
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         page.Controls.Add(table);
         tabs.TabPages.Add(page);
         return table;
@@ -126,9 +145,27 @@ internal sealed class AppearanceDialog : Form
         var row = table.RowCount++;
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         for (var column = 0; column < controls.Length; column++)
+        {
+            controls[column].TabIndex = row * 3 + column;
             table.Controls.Add(controls[column], column, row);
+            if (controls[column] is Label label) NativeUi.WrapInCell(table, label);
+        }
         return controls[0];
     }
+
+    private void AddSection(TableLayoutPanel table, string text)
+    {
+        var heading = NativeUi.Label(text);
+        heading.Font = new Font(Font, FontStyle.Bold);
+        heading.Margin = new Padding(0, table.RowCount == 0 ? 0 : 16, 0, 12);
+        table.SetColumnSpan(AddRow(table, heading), 3);
+    }
+
+    private static Label FieldLabel(string text) => new()
+    {
+        Text = text, AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left,
+        Margin = new Padding(0, 6, 16, 10),
+    };
 
     private void AddPresets(TableLayoutPanel table)
     {
@@ -142,11 +179,12 @@ internal sealed class AppearanceDialog : Form
         var presets = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList, DisplayMember = nameof(PresetChoice.Label),
-            Width = 265, DropDownWidth = 390, AccessibleName = label,
+            Dock = DockStyle.Fill, DropDownWidth = 480, AccessibleName = label,
+            Margin = new Padding(0, 3, 0, 12),
         };
         presets.Items.AddRange(choices.ToArray());
-        AddRow(table, new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, presets);
-        table.SetColumnSpan(presets, 2);
+        table.SetColumnSpan(AddRow(table, FieldLabel(label)), 3);
+        table.SetColumnSpan(AddRow(table, presets), 3);
         refreshControls.Add(() => presets.SelectedItem =
             choices.First(choice => choice.Id == session.SelectedPreset && choice.Profile == session.SelectedProfile));
         presets.SelectionChangeCommitted += (_, _) =>
@@ -159,11 +197,17 @@ internal sealed class AppearanceDialog : Form
             PreviewNow();
         };
 
-        var original = new Button { AutoSize = true, Text = Copy("Original (transparency only)", "恢复原版（仅透明度）") };
+        AddSection(table, Copy("Theme appearance", "主题原版外观"));
+        var original = NativeUi.ActionButton(Copy("Original (transparency only)", "恢复原版（仅透明度）"));
         var hint = Copy("Restore the theme’s appearance and keep your current transparency settings.",
                         "恢复主题原本的外观，保留当前透明度设置。");
-        var question = new Button { Text = "?", AutoSize = true, AccessibleName = Copy("About Original", "关于恢复原版"),
-            AccessibleDescription = hint };
+        var question = new Button
+        {
+            Text = "?", AutoSize = false, Size = new Size(32, 32), Margin = new Padding(8, 0, 0, 0),
+            UseVisualStyleBackColor = true, AccessibleName = Copy("About Original", "关于恢复原版"),
+            AccessibleDescription = hint, TabIndex = 1,
+        };
+        question.Font = new Font(Font, FontStyle.Bold);
         help.SetToolTip(question, hint);
         question.Click += (_, _) => help.Show(hint, question, 4000);
         original.Click += (_, _) =>
@@ -175,16 +219,16 @@ internal sealed class AppearanceDialog : Form
             RefreshDraft();
             PreviewNow();
         };
-        var reset = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
+        var reset = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+            Margin = new Padding(0, 0, 0, 12),
+        };
         reset.Controls.Add(original);
         reset.Controls.Add(question);
         table.SetColumnSpan(AddRow(table, reset), 3);
-        var note = new Label
-        {
-            Text = Copy("Changes preview in Codex. Save an edited built-in as a custom profile. Save changes to an existing profile in place.",
-                        "改动实时预览。修改内置预设后，可另存为自定义方案。修改已有自定义方案时直接保存。"),
-            AutoSize = true, MaximumSize = new Size(480, 0),
-        };
+        var note = NativeUi.Label(Copy("Changes preview in Codex. Save an edited built-in as a custom profile. Save changes to an existing profile in place.",
+                        "改动实时预览。修改内置预设后，可另存为自定义方案。修改已有自定义方案时直接保存。"));
         table.SetColumnSpan(AddRow(table, note), 3);
     }
 
@@ -229,28 +273,32 @@ internal sealed class AppearanceDialog : Form
         using var prompt = new Form
         {
             Text = Copy("Save custom profile", "保存自定义方案"),
+            AutoScaleDimensions = new SizeF(96, 96),
             AutoScaleMode = AutoScaleMode.Dpi, FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
-            ShowInTaskbar = false, ClientSize = new Size(380, 145),
+            ShowInTaskbar = false, ClientSize = new Size(460, 220),
         };
+        NativeUi.FitOnLoad(prompt);
         var label = Copy("Profile name", "方案名称");
         var name = new TextBox { Text = session.SuggestName(), MaxLength = AppearanceProfileSession.MaxNameLength,
-            AccessibleName = label, Dock = DockStyle.Top };
-        var feedback = new Label { AutoSize = true, ForeColor = SystemColors.ControlText };
-        var save = new Button { Text = Copy("Save", "保存"), AutoSize = true };
-        var cancel = new Button { Text = Copy("Cancel", "取消"), AutoSize = true, DialogResult = DialogResult.Cancel };
-        var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        actions.Controls.Add(cancel);
-        actions.Controls.Add(save);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
+            AccessibleName = label, Dock = DockStyle.Top, Margin = new Padding(0), TabIndex = 0 };
+        var feedback = NativeUi.Label("");
+        feedback.Margin = new Padding(0, 8, 0, 0);
+        var save = NativeUi.ActionButton(Copy("Save", "保存"));
+        var cancel = NativeUi.ActionButton(Copy("Cancel", "取消"));
+        cancel.DialogResult = DialogResult.Cancel;
+        var actions = NativeUi.DialogActions(save, cancel);
+        actions.TabIndex = 1;
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(20) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = label, AutoSize = true }, 0, 0);
+        layout.Controls.Add(NativeUi.Label(label), 0, 0);
         layout.Controls.Add(name, 0, 1);
         layout.Controls.Add(feedback, 0, 2);
+        NativeUi.WrapInCell(layout, feedback);
         layout.Controls.Add(actions, 0, 3);
         prompt.Controls.Add(layout);
         prompt.AcceptButton = save;
@@ -273,9 +321,13 @@ internal sealed class AppearanceDialog : Form
         var labels = new[] { Copy("Theme default", "跟随主题"), Copy("Auto", "跟随 Codex"), Copy("Light", "浅色"), Copy("Dark", "深色") };
         var values = new[] { null, "auto", "light", "dark" };
         var label = Copy("Interface appearance", "界面明暗");
-        var choices = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170, AccessibleName = label };
+        var choices = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, Width = 170, AccessibleName = label,
+            Margin = new Padding(0, 3, 12, 10),
+        };
         choices.Items.AddRange(labels);
-        AddRow(table, new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, choices);
+        AddRow(table, FieldLabel(label), choices);
         refreshControls.Add(() => choices.SelectedIndex = Array.IndexOf(values, ReadAppearance("shell")?.GetValue<string>()));
         choices.SelectedIndexChanged += (_, _) =>
         {
@@ -287,9 +339,13 @@ internal sealed class AppearanceDialog : Form
 
     private void AddColor(TableLayoutPanel table, string key, string label, string suggested)
     {
-        var picker = new Button { AutoSize = true, AccessibleName = label };
-        var reset = new Button { AutoSize = true, Text = Copy("Reset", "恢复默认"),
-            AccessibleName = Copy($"Reset {label}", $"恢复默认 · {label}") };
+        var picker = NativeUi.ActionButton("");
+        picker.MinimumSize = new Size(132, 32);
+        picker.AccessibleName = label;
+        picker.Margin = new Padding(0, 0, 12, 10);
+        var reset = NativeUi.ActionButton(Copy("Reset", "恢复默认"));
+        reset.AccessibleName = Copy($"Reset {label}", $"恢复默认 · {label}");
+        reset.Margin = new Padding(0, 0, 0, 10);
         refreshControls.Add(() =>
         {
             var color = ReadAppearance(key)?.GetValue<string>();
@@ -308,7 +364,7 @@ internal sealed class AppearanceDialog : Form
             PreviewNow();
         };
         reset.Click += (_, _) => { SetAppearance(key, null); RefreshDraft(); PreviewNow(); };
-        AddRow(table, new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, picker, reset);
+        AddRow(table, FieldLabel(label), picker, reset);
     }
 
     private void AddAppearanceNumber(TableLayoutPanel table, string key, string label, int maximum, int suggested) =>
@@ -355,18 +411,29 @@ internal sealed class AppearanceDialog : Form
         {
             Text = Copy("Custom", "自定义"), AutoSize = true, Anchor = AnchorStyles.Left,
             AccessibleName = Copy($"Customize {label}", $"自定义 · {label}"),
+            Margin = new Padding(0, 6, 12, 10),
         };
-        var number = new NumericUpDown { Maximum = maximum, DecimalPlaces = 2, AccessibleName = label, Width = 82 };
-        var inputs = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        var number = new NumericUpDown
+        {
+            Maximum = maximum, DecimalPlaces = 2, AccessibleName = label, Width = 88,
+            Margin = new Padding(0, 3, slider ? 8 : 0, 0), TabIndex = 0,
+        };
+        var inputs = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+            Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 10),
+        };
         inputs.Controls.Add(number);
         var bar = slider ? new TrackBar
         {
             Minimum = 0, Maximum = maximum, TickFrequency = 10, LargeChange = 10,
-            Width = 132, AutoSize = false, Height = 30, AccessibleName = label,
+            Width = 132, AutoSize = false, Height = 32, AccessibleName = label,
+            TickStyle = TickStyle.None, Margin = new Padding(0), TabIndex = 1,
         } : null;
         if (bar != null) inputs.Controls.Add(bar);
 
-        var hint = new Label { AutoSize = true, MaximumSize = new Size(460, 0), Margin = new Padding(3, 0, 3, 10) };
+        var hint = NativeUi.Label("");
+        hint.Margin = new Padding(0, 0, 0, 14);
         refreshControls.Add(() =>
         {
             var current = read()?.GetValue<double>();
@@ -401,14 +468,20 @@ internal sealed class AppearanceDialog : Form
         {
             if (!refreshing && (int)Math.Round(number.Value) != bar.Value) number.Value = bar.Value;
         };
-        AddRow(table, new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, inputs, custom);
+        AddRow(table, FieldLabel(label), custom, inputs);
         if (description != null) table.SetColumnSpan(AddRow(table, hint), 3);
     }
 
     private void AddTransparencyModes(TableLayoutPanel table)
     {
-        enabled = new CheckBox { AutoSize = true, Text = Copy("Enable area transparency", "启用区域透明度") };
-        followTheme = new CheckBox { AutoSize = true, Text = Copy("Follow theme for all areas", "全部跟随主题") };
+        enabled = new CheckBox
+        {
+            AutoSize = true, Text = Copy("Enable area transparency", "启用区域透明度"), Margin = new Padding(0, 0, 0, 10),
+        };
+        followTheme = new CheckBox
+        {
+            AutoSize = true, Text = Copy("Follow theme for all areas", "全部跟随主题"), Margin = new Padding(0, 0, 0, 16),
+        };
         table.SetColumnSpan(AddRow(table, enabled), 3);
         table.SetColumnSpan(AddRow(table, followTheme), 3);
         enabled.CheckedChanged += (_, _) =>
