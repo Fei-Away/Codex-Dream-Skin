@@ -20,32 +20,48 @@ if (!["auto", "light", "dark"].includes(appearance)) {
   throw new Error(`Unsupported appearance "${appearanceArg}"; expected auto, light, or dark.`);
 }
 
-function tomlStructureForLine(line) {
+function tomlStructureForLine(line, state = { quote: null, multiline: false }) {
   let result = "";
-  let quote = null;
-  let escaped = false;
-  for (const character of line) {
-    if (quote === '"') {
-      if (escaped) {
-        escaped = false;
-      } else if (character === "\\") {
-        escaped = true;
-      } else if (character === quote) {
-        quote = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    if (state.quote) {
+      if (!state.multiline && (character === "\r" || character === "\n")) {
+        throw new Error("Refusing to rewrite TOML containing an unterminated string.");
+      }
+      if (state.quote === '"' && character === "\\") {
+        if (!state.multiline && /[\r\n]/.test(line[index + 1] ?? "\n")) {
+          throw new Error("Refusing to rewrite TOML containing an unterminated string.");
+        }
+        index += 1;
+      } else if (character === state.quote) {
+        if (!state.multiline) {
+          state.quote = null;
+        } else {
+          let end = index;
+          while (line[end] === character) end += 1;
+          const count = end - index;
+          if (count > 5) throw new Error("Refusing to rewrite malformed TOML multiline quotes.");
+          if (count >= 3) {
+            state.quote = null;
+            state.multiline = false;
+          }
+          index = end - 1;
+        }
       }
       continue;
     }
-    if (quote === "'") {
-      if (character === quote) quote = null;
-      continue;
-    }
     if (character === '"' || character === "'") {
-      quote = character;
+      state.quote = character;
+      state.multiline = line.startsWith(character.repeat(3), index);
+      if (state.multiline) index += 2;
     } else if (character === "#") {
       break;
     } else {
       result += character;
     }
+  }
+  if (state.quote && !state.multiline) {
+    throw new Error("Refusing to rewrite TOML containing an unterminated string.");
   }
   return result;
 }
@@ -81,9 +97,10 @@ function tomlTableHeaders(content) {
   const lines = content.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   let offset = 0;
   let arrayDepth = 0;
+  const state = { quote: null, multiline: false };
 
   for (const line of lines) {
-    const structure = tomlStructureForLine(line).trim();
+    const structure = tomlStructureForLine(line, state).trim();
     if (arrayDepth === 0 && isTomlTableHeader(structure)) {
       headers.push({
         index: offset,
@@ -104,6 +121,7 @@ function tomlTableHeaders(content) {
     offset += line.length;
   }
 
+  if (state.quote) throw new Error("Refusing to rewrite TOML containing an unterminated multiline string.");
   if (arrayDepth !== 0) {
     throw new Error("Refusing to rewrite TOML containing an unterminated array.");
   }
@@ -123,16 +141,30 @@ function desktopSection(content) {
 
 function settingLines(body, key) {
   const token = key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&");
-  const matches = body.match(new RegExp(`^${token}[\\t ]*=.*$`, "gm")) ?? [];
-  if (matches.length > 1) throw new Error(`Refusing to rewrite duplicate ${key} settings.`);
-  if (matches.some((line) => {
-    const structure = tomlStructureForLine(line);
+  const assignmentPattern = new RegExp(`^${token}[\\t ]*=`);
+  const matches = [];
+  const positions = [];
+  const state = { quote: null, multiline: false };
+  let arrayDepth = 0;
+  let offset = 0;
+  for (const line of body.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const continuedString = state.quote !== null;
+    const structure = tomlStructureForLine(line, state);
     const assignment = structure.indexOf("=");
-    return updateTomlArrayDepth(structure.slice(assignment + 1), 0) !== 0;
-  })) {
-    throw new Error(`Refusing to rewrite multiline ${key} settings.`);
+    const managed = !continuedString && arrayDepth === 0
+      && assignmentPattern.test(structure);
+    if (arrayDepth > 0 || assignment >= 0) {
+      arrayDepth = updateTomlArrayDepth(arrayDepth > 0 ? structure : structure.slice(assignment + 1), arrayDepth);
+    }
+    if (managed) {
+      if (state.quote || arrayDepth !== 0) throw new Error(`Refusing to rewrite multiline ${key} settings.`);
+      matches.push(line.replace(/\r?\n$/, ""));
+      positions.push({ index: offset, length: line.length });
+    }
+    offset += line.length;
   }
-  return { matches, token };
+  if (matches.length > 1) throw new Error(`Refusing to rewrite duplicate ${key} settings.`);
+  return { matches, positions };
 }
 
 function validateBackup(backup) {
@@ -171,11 +203,14 @@ function validateBackup(backup) {
 }
 
 function replaceSetting(body, key, line) {
-  const { token } = settingLines(body, key);
-  const pattern = new RegExp(`^${token}[\\t ]*=.*(?:\\r?\\n)?`, "m");
+  const { positions } = settingLines(body, key);
   const newline = body.includes("\r\n") ? "\r\n" : "\n";
-  if (line === null) return body.replace(pattern, "");
-  if (pattern.test(body)) return body.replace(pattern, `${line}${newline}`);
+  const match = positions[0];
+  if (match) {
+    return body.slice(0, match.index) + (line === null ? "" : `${line}${newline}`)
+      + body.slice(match.index + match.length);
+  }
+  if (line === null) return body;
   const separator = body.length && !body.endsWith("\n") ? newline : "";
   return `${body}${separator}${line}${newline}`;
 }
@@ -284,9 +319,6 @@ async function main() {
   const originalStat = await fs.lstat(configPath);
   if (originalStat.isSymbolicLink() || !originalStat.isFile()) {
     throw new Error("Codex config must be a regular file, not a symbolic link.");
-  }
-  if (content.includes('"""') || content.includes("'''")) {
-    throw new Error("Refusing to rewrite TOML containing multiline strings.");
   }
   let section = desktopSection(content);
 

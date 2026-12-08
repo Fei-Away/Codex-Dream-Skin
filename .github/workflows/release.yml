@@ -503,18 +503,18 @@ jobs:
           )
           test -s "docs/releases/v${VERSION}.md"
           test -s "docs/releases/v${VERSION}-en.md"
-          cat "docs/releases/v${VERSION}.md" > release-notes.md
+          cat "docs/releases/v${VERSION}-en.md" > release-notes.md
           cat >> release-notes.md <<EOF
 
-          ## 下载与安装 / Downloads
+          ## Downloads and installation / 下载与安装
 
-          | 平台 / Platform | 安装包 / Package | 安装说明 / Guide |
+          | Platform / 平台 | Package / 安装包 | Guide / 安装说明 |
           | --- | --- | --- |
           | macOS · Apple Silicon / Intel | [CodexDreamSkin-v${VERSION}.dmg](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/CodexDreamSkin-v${VERSION}.dmg) | [macOS](https://github.com/Fei-Away/Codex-Dream-Skin/blob/v${VERSION}/docs/install-macos.md) |
           | Windows · x64 | [CodexDreamSkin-Setup-v${VERSION}.exe](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/CodexDreamSkin-Setup-v${VERSION}.exe) | [Windows](https://github.com/Fei-Away/Codex-Dream-Skin/blob/v${VERSION}/docs/install-windows.md) |
 
-          安装包目前未签名，首次打开请按对应平台的图形化安装说明操作。
           Packages are currently unsigned; follow the platform guide for first-run steps.
+          安装包目前未签名，首次打开请按对应平台的图形化安装说明操作。
 
           [SHA256SUMS.txt](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/SHA256SUMS.txt) · [Source commit](https://github.com/Fei-Away/Codex-Dream-Skin/commit/${RELEASE_SHA})
           EOF

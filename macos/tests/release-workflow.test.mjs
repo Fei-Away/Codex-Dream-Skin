@@ -31,8 +31,61 @@ assert.doesNotMatch(
   "The release candidate must not be rebound to a later origin/main tip.",
 );
 
-assert.match(workflow, /cat "docs\/releases\/v\$\{VERSION\}\.md" > release-notes\.md/,
-  "Version-specific changes and contributor credits must reach the public release notes.");
+assert.match(workflow, /cat "docs\/releases\/v\$\{VERSION\}-en\.md" > release-notes\.md/,
+  "The full version-specific English notes must lead the public release notes.");
+
+const generateNotes = workflow.split("      - name: Generate checksums and release notes\n")[1]
+  .split("        run: |\n")[1].split("\n      - name:")[0]
+  .replace(/^ {10}/gm, "");
+const notesFixture = await fs.mkdtemp(path.join(os.tmpdir(), "dreamskin-release-notes-"));
+try {
+  const version = "9.8.7";
+  const releaseSha = "0123456789abcdef0123456789abcdef01234567";
+  const baseUrl = "https://github.com/Fei-Away/Codex-Dream-Skin";
+  const chinesePath = path.join(notesFixture, `docs/releases/v${version}.md`);
+  const englishPath = path.join(notesFixture, `docs/releases/v${version}-en.md`);
+  const englishNotes = `# Release v${version}\n\n**English** · [中文](${baseUrl}/blob/v${version}/docs/releases/v${version}.md)\n\nEnglish changes and contributor credits.\n`;
+  await fs.mkdir(path.dirname(chinesePath), { recursive: true });
+  await fs.mkdir(path.join(notesFixture, "dist"));
+  await fs.writeFile(chinesePath, "Chinese translation only.\n");
+  await fs.writeFile(englishPath, englishNotes);
+  for (const name of [`CodexDreamSkin-v${version}.dmg`, `CodexDreamSkin-Setup-v${version}.exe`]) {
+    await fs.writeFile(path.join(notesFixture, "dist", name), "Fixture artifact.\n");
+  }
+  const runGenerateNotes = () => spawnSync("bash", ["-c", generateNotes], {
+    cwd: notesFixture,
+    encoding: "utf8",
+    env: { ...process.env, VERSION: version, RELEASE_SHA: releaseSha },
+  });
+  const generated = runGenerateNotes();
+  assert.equal(generated.status, 0, generated.stderr);
+  const notes = await fs.readFile(path.join(notesFixture, "release-notes.md"), "utf8");
+  assert.ok(notes.startsWith(englishNotes), "The entire English document, including the Chinese translation link, must be preserved.");
+  assert.ok(!notes.includes("Chinese translation only."), "The Chinese document must remain a translation, not the default body.");
+  assert.ok(notes.includes("## Downloads and installation / 下载与安装"));
+  assert.ok(notes.includes("| Platform / 平台 | Package / 安装包 | Guide / 安装说明 |"));
+  const englishInstallation = notes.indexOf("Packages are currently unsigned;");
+  const chineseInstallation = notes.indexOf("安装包目前未签名");
+  assert.ok(englishInstallation >= 0 && chineseInstallation > englishInstallation,
+    "The installation warning must include both languages with English first.");
+  for (const name of [`CodexDreamSkin-v${version}.dmg`, `CodexDreamSkin-Setup-v${version}.exe`, "SHA256SUMS.txt"]) {
+    assert.ok(notes.includes(`${baseUrl}/releases/download/v${version}/${name}`), `${name} must link to the release version.`);
+  }
+  for (const platform of ["macos", "windows"]) {
+    assert.ok(notes.includes(`${baseUrl}/blob/v${version}/docs/install-${platform}.md`));
+  }
+  assert.ok(notes.includes(`${baseUrl}/commit/${releaseSha}`));
+  for (const filename of [chinesePath, englishPath]) {
+    const content = await fs.readFile(filename);
+    await fs.writeFile(filename, "");
+    assert.notEqual(runGenerateNotes().status, 0, "An empty document in either language must block publication.");
+    await fs.rm(filename);
+    assert.notEqual(runGenerateNotes().status, 0, "A missing document in either language must block publication.");
+    await fs.writeFile(filename, content);
+  }
+} finally {
+  await fs.rm(notesFixture, { recursive: true, force: true });
+}
 
 const guard = workflow.split("      - name: Match main versions and release state\n")[1]
   .split("        run: |\n")[1].split("\n  regressions:")[0]
@@ -156,4 +209,4 @@ try {
   await fs.rm(fixtureRoot, { recursive: true, force: true });
 }
 
-console.log("PASS: Release workflow skips unchanged pushes and retries only the exact existing tag commit.");
+console.log("PASS: Release workflow uses version-bound English notes, requires both languages, skips unchanged pushes, and retries only the exact existing tag commit.");

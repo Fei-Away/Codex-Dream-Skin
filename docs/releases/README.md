@@ -2,10 +2,10 @@
 
 每次客户端发布维护两份完整说明，与版本升级一起提交和评审：
 
-- `docs/releases/vX.Y.Z.md`：中文全文，作为 GitHub Release 正文。
-- `docs/releases/vX.Y.Z-en.md`：完整英文版，与中文内容对应，不用摘要代替。
+- `docs/releases/vX.Y.Z-en.md`：完整英文版，默认作为 GitHub Release 正文。
+- `docs/releases/vX.Y.Z.md`：中文全文，与英文内容对应，不用摘要代替。
 
-两份文件顶部互相链接。GitHub Release 展示中文正文和英文入口，再由工作流追加下载表、安装说明、校验文件和源码提交链接；英文文件末尾链接回该版本 Release 下载。平台 `CHANGELOG.md` 保留各自的详细历史。
+两份文件顶部互相链接。后续 GitHub Release 默认展示英文正文，顶部保留绑定当前版本的中文翻译入口，再由工作流追加英文在前的下载表、安装说明、校验文件和源码提交链接；英文文件末尾链接回该版本 Release 下载。平台 `CHANGELOG.md` 保留各自的详细历史，不修改已公开 Release 或历史版本说明。
 
 本规范参考 [CC Switch v3.20.4](https://github.com/farion1231/cc-switch/releases/tag/v3.20.4) 的独立语言文档与内容组织方式；本仓库示例为 [v1.5.19 中文](v1.5.19.md) / [English](v1.5.19-en.md)。
 
@@ -69,7 +69,7 @@
 ```markdown
 # Codex Dream Skin vX.Y.Z
 
-[中文](https://github.com/Fei-Away/Codex-Dream-Skin/blob/vX.Y.Z/docs/releases/vX.Y.Z.md) · **English**
+**English** · [中文](https://github.com/Fei-Away/Codex-Dream-Skin/blob/vX.Y.Z/docs/releases/vX.Y.Z.md)
 
 <One or two sentences describing the main user-facing changes.>
 
@@ -101,5 +101,5 @@ Thanks to @<contributor> for <contribution> ([#<number>](https://github.com/Fei-
 - 版本 PR 同步六处版本源、当前版本断言、两个平台的 changelog，以及中英文两份版本说明。平台无行为变化时如实注明。
 - 评审两份说明是否与最终合并范围一致，尤其是平台差异、贡献者和升级注意事项。不要把未合入或留待后续的功能写入本版。
 - `release.yml` 在创建 tag 和构建之前检查两份版本说明文件非空；缺失任一语言会阻止发布。内容准确性及翻译一致性由版本 PR 评审负责。
-- main 上的发布工作流从同一提交构建 DMG / Setup、生成 `SHA256SUMS.txt`，将中文版本说明置顶，再追加下载表和安装指引。不要手工上传工作目录中的安装包。
+- main 上的发布工作流从同一提交构建 DMG / Setup、生成 `SHA256SUMS.txt`，将完整英文版本说明置顶并保留中文翻译入口，再追加英文在前的下载表和安装指引。不要手工上传工作目录中的安装包。
 - 发布后确认 GitHub Release 已公开、语言链接可访问、说明顺序正确，两个安装包及校验文件可下载。已公开版本不由工作流覆盖；后续版本继续使用同一规范。

@@ -1,5 +1,15 @@
 # Windows Changelog
 
+## 1.5.25
+
+- 后续 GitHub Release 默认展示完整英文说明，顶部保留对应版本的中文入口，下载与安装信息英文在前。
+- Windows 无运行时行为变更，仅同步版本号；本版 TOML 多行字符串修复仅适用于 macOS。完整说明见 [v1.5.25 发布说明](../docs/releases/v1.5.25.md)。
+
+## 1.5.24
+
+- 修复托盘清理仅凭脚本路径子串误认其他 PowerShell 进程的问题；现在核对生成的启动前缀及完整首个 `-File` 目标，保留严格停止失败和互斥检查（[#479](https://github.com/Fei-Away/Codex-Dream-Skin/pull/479)；感谢 @TokinoChanshi 在 [#148](https://github.com/Fei-Away/Codex-Dream-Skin/pull/148) 中提出身份识别问题）。
+- 同步锚定预览卡片的局部滤镜修复，保留社区主题样式（[#469](https://github.com/Fei-Away/Codex-Dream-Skin/issues/469)、[#480](https://github.com/Fei-Away/Codex-Dream-Skin/pull/480)）。完整说明见 [v1.5.24 发布说明](../docs/releases/v1.5.24.md)。
+
 ## 1.5.23
 
 - 修复 PowerShell 7 读取状态文件时自动转换时间类型，导致重新应用或恢复时误拒绝正确注入进程的问题；保留精确启动时间校验（[#447](https://github.com/Fei-Away/Codex-Dream-Skin/pull/447)、[#477](https://github.com/Fei-Away/Codex-Dream-Skin/pull/477)，感谢 @K-ON99）。Windows PowerShell 5.1 默认入口不变。完整说明见 [v1.5.23 发布说明](../docs/releases/v1.5.23.md)。
