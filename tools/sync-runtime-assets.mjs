@@ -156,6 +156,10 @@ const outputs = [
     paths: ["macos/assets/appearance-presets.json", "windows/assets/appearance-presets.json"],
   },
   {
+    content: await fs.readFile(path.join(projectRoot, "runtime", "cdp-json.mjs"), "utf8"),
+    paths: ["macos/assets/cdp-json.mjs", "windows/assets/cdp-json.mjs"],
+  },
+  {
     content: await fs.readFile(path.join(projectRoot, "runtime", "theme-preferences.mjs"), "utf8"),
     paths: ["macos/assets/theme-preferences.mjs", "windows/assets/theme-preferences.mjs"],
   },

@@ -11,6 +11,7 @@ release/
 # canonical renderer sources that generate both platform assets.
 runtime/*
 !runtime/
+!runtime/cdp-json.mjs
 !runtime/dream-skin.css
 !runtime/image-metadata.mjs
 !runtime/renderer-inject.js

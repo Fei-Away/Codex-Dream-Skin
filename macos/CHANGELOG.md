@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- 在解析本地 CDP 发现响应前限制读取大小、目标数量和字段长度，拒绝损坏或重定向响应，保留现有身份验证（[#280](https://github.com/Fei-Away/Codex-Dream-Skin/issues/280)，JavaScript 注入器部分）。
+- 修复附件移除按钮被主题覆盖原生实色配色、悬停时对比度下降的问题，保留原生焦点与点击行为（[#468](https://github.com/Fei-Away/Codex-Dream-Skin/pull/468)，感谢 @X-Immortal）。
+- 限制最终回复中的图片宽块，避免宽图超出主题消息卡片；保留小图尺寸和表格横向滚动（[#463](https://github.com/Fei-Away/Codex-Dream-Skin/pull/463)，感谢 @X-Immortal）。
+- 修复执行摘要的旧文字无法淡出和侧栏会话标题重复选中边框的问题，保留原生过渡与整行选中状态（[#466](https://github.com/Fei-Away/Codex-Dream-Skin/pull/466)、[#467](https://github.com/Fei-Away/Codex-Dream-Skin/pull/467)，感谢 @X-Immortal）。
+- 修复纯注释消息被社区主题画成横跨对话区的空气泡；保留注释按钮、正文气泡和旧版消息样式（[#461](https://github.com/Fei-Away/Codex-Dream-Skin/pull/461)，感谢 @X-Immortal）。
+
 ## 1.5.25
 
 - 修复 macOS 在 `config.toml` 含有与主题无关的合法 TOML 多行字符串（包括 MCP 参数）时拒绝安装或恢复外观的问题；保留这些内容，只改写受管外观设置，歧义或未闭合配置仍会被拒绝（[#485](https://github.com/Fei-Away/Codex-Dream-Skin/pull/485)）。

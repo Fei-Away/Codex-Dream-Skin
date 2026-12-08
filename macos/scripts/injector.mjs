@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fetchCdpJson } from "../assets/cdp-json.mjs";
 import { readThemePreferences, validateAppearancePresets, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants, watch as watchFs } from "node:fs";
 import { execFile } from "node:child_process";
@@ -515,20 +516,8 @@ class CdpSession {
 }
 
 async function listAppTargets(port) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const targets = await response.json();
-    if (!Array.isArray(targets)) throw new Error("CDP target list was not an array");
-    return targets.filter((item) => isValidCdpPageTarget(item, port));
-  } finally {
-    clearTimeout(timeout);
-  }
+  const targets = await fetchCdpJson(port, "/json/list");
+  return targets.filter((item) => isValidCdpPageTarget(item, port));
 }
 
 async function probeSession(session) {
