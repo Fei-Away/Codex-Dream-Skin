@@ -25,12 +25,26 @@ function runThemeConfig(mode, config, backup, appearance = "auto") {
   });
 }
 
-async function assertRejectedWithoutWrites(label, content) {
+async function assertRejectedWithoutWrites(label, content, expectedError = /TOML|array|multiline/i) {
   const config = path.join(tempRoot, `${label}.toml`);
   const backup = path.join(tempRoot, `${label}-backup.json`);
   await fs.writeFile(config, content);
-  await assert.rejects(runThemeConfig("install", config, backup, "dark"), /TOML|array|multiline/i);
+  await assert.rejects(runThemeConfig("install", config, backup, "dark"), expectedError);
   assert.equal(await fs.readFile(config, "utf8"), content);
+  await assert.rejects(fs.access(backup), { code: "ENOENT" });
+  await assert.rejects(fs.access(`${config}.dream-skin.lock`), { code: "ENOENT" });
+}
+
+async function assertRoundTrip(label, original, appearance = "dark", appearanceLine = 'appearanceTheme = "system"') {
+  const config = path.join(tempRoot, `${label}.toml`);
+  const backup = path.join(tempRoot, `${label}-backup.json`);
+  await fs.writeFile(config, original);
+  await runThemeConfig("install", config, backup, appearance);
+  const expected = appearance === "auto" ? original
+    : original.replace(appearanceLine, `appearanceTheme = "${appearance}"`);
+  assert.equal(await fs.readFile(config, "utf8"), expected, label);
+  await runThemeConfig("restore", config, backup);
+  assert.deepEqual(await fs.readFile(config), Buffer.from(original), label);
   await assert.rejects(fs.access(backup), { code: "ENOENT" });
   await assert.rejects(fs.access(`${config}.dream-skin.lock`), { code: "ENOENT" });
 }
@@ -91,7 +105,93 @@ args = [
     '[desktop]\nappearanceTheme = [\n  "dark",\n]\n',
   );
 
-  console.log("PASS: theme config preserves multiline arrays across TOML sections and rejects malformed arrays.");
+  const desktop = '[desktop]\nappearanceTheme = "system"\nappearanceDarkCodeThemeId = "vscode-dark"\n';
+  const strings = [
+    ["basic", '"""line one\nline two"""'],
+    ["literal", "'''line one\nline two'''"],
+    ["single-line-basic", '"""one line"""'],
+    ["single-line-literal", "'''one line'''"],
+    ["empty-basic", '""""""'],
+    ["empty-literal", "''''''"],
+    ["four-basic-quotes", '"""one " and two "" and last """"'],
+    ["five-basic-quotes", '"""one " and two "" and last """""'],
+    ["four-literal-quotes", "'''one ' and two '' and last ''''"],
+    ["five-literal-quotes", "'''one ' and two '' and last '''''"],
+    ["escaped-quote", '"""escaped \\"""\n[desktop]\nappearanceTheme = "fake"\nend"""'],
+    ["even-backslashes", '"""ends with \\\\\"""'],
+    ["continuation", '"""one \\  \n   two"""'],
+    ["fake-structure", '"""\n[desktop]\nappearanceTheme = "fake"\n# "" in text\n[ ] ] ]\nend"""'],
+    ["opposite-quotes", '"""text \'\'\' [desktop] # comment-like text"""'],
+    ["literal-backslash", "'''text \\'''"],
+  ];
+  for (const [label, value] of strings) {
+    await assertRoundTrip(`root-${label}`, `notes = ${value}\n${desktop}`);
+    await assertRoundTrip(`root-array-${label}`, `args = [\n${value},\n]\n${desktop}`);
+    await assertRoundTrip(`mcp-${label}`, `${desktop}\n[mcp_servers.example]\nargs = ["--flag", ${value}]\n`);
+    await assertRoundTrip(`desktop-${label}`, `${desktop}notes = ${value}\nkeep = true\n`);
+  }
+  await assertRoundTrip("triple-quotes-in-comment", `# """ and '''\n${desktop}# """\n`, "light");
+  await assertRoundTrip("triple-quotes-in-ordinary-string", `notes = '\"\"\"'\n${desktop}`, "auto");
+  await assertRoundTrip("multiline-auto", `notes = """one\ntwo"""\n${desktop}`, "auto");
+  await assertRoundTrip("multiline-crlf", `notes = """one\ntwo"""\n${desktop}`.replaceAll("\n", "\r\n"));
+  await assertRoundTrip("multiline-bom", `\uFEFFnotes = '''one\ntwo'''\n${desktop}`);
+  await assertRoundTrip("fake-managed-before-real", `[desktop]\nnotes = """\nappearanceTheme = "fake"\nend"""\nappearanceTheme = "system"\n`);
+  await assertRoundTrip("managed-one-line-triple", '[desktop]\nappearanceTheme = """system"""\n', "auto");
+  await assertRoundTrip("managed-one-line-triple-dark", '[desktop]\nappearanceTheme = """system"""\n', "dark", 'appearanceTheme = """system"""');
+  await assertRoundTrip("no-desktop-auto", 'notes = """one\n[desktop]\nend"""\n', "auto");
+
+  const addedConfig = path.join(tempRoot, "added-after-install.toml");
+  const addedBackup = path.join(tempRoot, "added-after-install-backup.json");
+  await fs.writeFile(addedConfig, desktop);
+  await runThemeConfig("install", addedConfig, addedBackup, "dark");
+  const addition = '\n[mcp_servers.example]\nargs = ["""one\ntwo"""]\n';
+  await fs.appendFile(addedConfig, addition);
+  await runThemeConfig("restore", addedConfig, addedBackup);
+  assert.equal(await fs.readFile(addedConfig, "utf8"), desktop + addition);
+
+  await fs.writeFile(addedConfig, desktop + addition);
+  await runThemeConfig("install", addedConfig, addedBackup, "dark");
+  await runThemeConfig("install", addedConfig, addedBackup, "light");
+  assert.equal(await fs.readFile(addedConfig, "utf8"), (desktop + addition).replace('appearanceTheme = "system"', 'appearanceTheme = "light"'));
+  await runThemeConfig("install", addedConfig, addedBackup, "auto");
+  assert.equal(await fs.readFile(addedConfig, "utf8"), desktop + addition);
+  await runThemeConfig("restore", addedConfig, addedBackup);
+  assert.equal(await fs.readFile(addedConfig, "utf8"), desktop + addition);
+
+  const noDesktop = path.join(tempRoot, "no-desktop.toml");
+  const noDesktopBackup = path.join(tempRoot, "no-desktop-backup.json");
+  const noDesktopOriginal = 'notes = """one\n[desktop]\nappearanceTheme = "fake"\nend"""\n';
+  await fs.writeFile(noDesktop, noDesktopOriginal);
+  await runThemeConfig("install", noDesktop, noDesktopBackup, "dark");
+  assert.equal(await fs.readFile(noDesktop, "utf8"), `${noDesktopOriginal}\n[desktop]\nappearanceTheme = "dark"\n`);
+  await runThemeConfig("restore", noDesktop, noDesktopBackup);
+  assert.equal(await fs.readFile(noDesktop, "utf8"), `${noDesktopOriginal}\n[desktop]\n`);
+
+  for (const [label, value] of [
+    ["unterminated-basic", '"""one\ntwo'],
+    ["unterminated-literal", "'''one\ntwo"],
+    ["escaped-delimiter", '"""one \\"""'],
+    ["too-many-closing-quotes", '"""one""""""'],
+    ["unterminated-ordinary", '"one\ntwo"'],
+  ]) {
+    await assertRejectedWithoutWrites(label, `notes = ${value}\n${desktop}`);
+  }
+  await assertRejectedWithoutWrites("managed-multiline-basic", '[desktop]\nappearanceTheme = """one\ntwo"""\n');
+  await assertRejectedWithoutWrites("managed-multiline-literal", "[desktop]\nappearanceDarkCodeThemeId = '''one\ntwo'''\n");
+  await assertRejectedWithoutWrites("duplicate-desktop-after-string", `notes = """one\ntwo"""\n${desktop}\n[desktop]\n`, /multiple \[desktop\] tables/);
+  await assertRejectedWithoutWrites("duplicate-setting-after-string", `${desktop}notes = """one\ntwo"""\nappearanceTheme = "light"\n`, /duplicate appearanceTheme/);
+
+  await fs.writeFile(addedConfig, desktop);
+  await runThemeConfig("install", addedConfig, addedBackup, "dark");
+  await fs.appendFile(addedConfig, '\nnotes = """unfinished\n');
+  const failedConfig = await fs.readFile(addedConfig);
+  const failedBackup = await fs.readFile(addedBackup);
+  await assert.rejects(runThemeConfig("restore", addedConfig, addedBackup), /unterminated multiline string/);
+  assert.deepEqual(await fs.readFile(addedConfig), failedConfig);
+  assert.deepEqual(await fs.readFile(addedBackup), failedBackup);
+  await assert.rejects(fs.access(`${addedConfig}.dream-skin.lock`), { code: "ENOENT" });
+
+  console.log("PASS: theme config preserves multiline strings, comments and arrays, restores exact bytes, and rejects unsafe structures without writes.");
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });
 }

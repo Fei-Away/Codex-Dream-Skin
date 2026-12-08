@@ -1163,10 +1163,39 @@ assert_theme_config_install_rejected duplicate-desktop "$DUPLICATE_DESKTOP_CONFI
   "$TMP/config-duplicate-desktop-backup.json"
 
 MULTILINE_CONFIG="$TMP/config-multiline.toml"
-/usr/bin/printf '%s\n' 'note = """value' 'continued"""' '[desktop]' 'keep = true' \
-  > "$MULTILINE_CONFIG"
-assert_theme_config_install_rejected multiline "$MULTILINE_CONFIG" \
-  "$TMP/config-multiline-backup.json"
+MULTILINE_BACKUP="$TMP/config-multiline-backup.json"
+/bin/cat > "$MULTILINE_CONFIG" <<'TOML'
+note = """value
+[desktop]
+continued"""
+[desktop]
+appearanceTheme = "system"
+notes = '''retained
+appearanceTheme = "fake"
+'''
+[mcp_servers.example]
+args = ["""arg
+continued""", '''literal
+continued''']
+TOML
+/bin/cp "$MULTILINE_CONFIG" "$TMP/original-multiline.toml"
+"$NODE" "$ROOT/scripts/theme-config.mjs" install "$MULTILINE_CONFIG" "$MULTILINE_BACKUP" dark >/dev/null
+"$NODE" -e '
+  const fs = require("node:fs");
+  const original = fs.readFileSync(process.argv[1], "utf8");
+  const expected = original.replace(`appearanceTheme = "system"`, `appearanceTheme = "dark"`);
+  if (fs.readFileSync(process.argv[2], "utf8") !== expected) process.exit(1);
+' "$TMP/original-multiline.toml" "$MULTILINE_CONFIG"
+"$NODE" "$ROOT/scripts/theme-config.mjs" restore "$MULTILINE_CONFIG" "$MULTILINE_BACKUP" >/dev/null
+/usr/bin/cmp -s "$MULTILINE_CONFIG" "$TMP/original-multiline.toml"
+[ ! -e "$MULTILINE_BACKUP" ]
+[ ! -e "$MULTILINE_CONFIG.dream-skin.lock" ]
+
+UNTERMINATED_MULTILINE_CONFIG="$TMP/config-unterminated-multiline.toml"
+/usr/bin/printf '%s\n' 'note = """value' 'continued' '[desktop]' 'keep = true' \
+  > "$UNTERMINATED_MULTILINE_CONFIG"
+assert_theme_config_install_rejected unterminated-multiline "$UNTERMINATED_MULTILINE_CONFIG" \
+  "$TMP/config-unterminated-multiline-backup.json"
 
 CRLF_CONFIG="$TMP/config-crlf.toml"
 CRLF_BACKUP="$TMP/config-crlf-backup.json"
