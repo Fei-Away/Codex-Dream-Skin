@@ -4,7 +4,7 @@
  * ================================================================
  * 从一个正在运行、带本机 CDP 调试端口的官方 Codex 桌面端导出
  * 「脱敏 DOM 结构快照」（fixture），用于：
- *   1. 对比 macOS / Windows 同版本 DOM 是否同源（结构 / data-testid / CSS Modules 类名）
+ *   1. 对比 macOS / Windows 同版本 DOM 的已审阅结构锚点（不保存任意类名/hash）
  *   2. 离线回归：Codex 升级后在快照上批量验证皮肤选择器（doctor / CI）
  *
  * 用法（两端完全相同，需 Node >= 22）：
@@ -21,9 +21,10 @@
  *
  * 隐私边界（脚本对页面只读，不写入任何内容）：
  *   - 不采集任何文本内容（仅记录「该节点是否含直接文本」的布尔值）
- *   - 属性值只保留结构类白名单（role / type / data-* / aria-* 等，且值 <= 80 字符）；
- *     其余属性（href / src / title / aria-label / placeholder / value / style …）只记属性名
- *   - URL 只保留协议与文件基名；窗口标题不采集
+ *   - 属性名和值、标签、类名和 testid 仅保留代码内已审阅的结构枚举；未知项丢弃
+ *   - CSS Modules 只保留合成前缀，不保留 hash；URL/路由只保留协议与类别
+ *   - 皮肤元数据只记录布尔状态；CDP 只记录类别；错误只记录固定错误码
+ *   - 页面采集、巡游签名、终端摘要和写盘共用同一策略，写盘前再次投影
  *   - 皮肤自身注入的节点 / 类名 / 属性会被过滤，快照 ≈ 原生 DOM（皮肤开着也能抓）
  */
 
@@ -32,7 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-const TOOL_VERSION = "1.1.0";
+const TOOL_VERSION = "1.2.0";
 const DEFAULT_WAIT_SECONDS = 30;
 const MAX_TARGETS = 4;
 
@@ -50,110 +51,210 @@ const CAPTURE_CFG = {
   maxNodes: 30000,
   maxDepth: 45,
   maxChildren: 300,
-  maxClasses: 4000,
-  maxTestids: 400,
 };
 
-/**
- * 页面侧采集函数。整体 toString() 后注入页面执行，因此必须完全自包含，
- * 不得引用本文件的任何外部变量。所有脱敏规则都集中在这里。
- */
-function pageCapture(CFG, PROBE_LIST) {
-  if (typeof document === "undefined" || !document || !document.documentElement ||
-    document.readyState === "loading") {
-    return { notReady: true, readyState: (typeof document !== "undefined" && document) ? document.readyState : "no-document" };
+function createPrivacyPolicy() {
+  const tags = "html head body main aside header footer nav section article div span p a button input textarea select option label form ul ol li h1 h2 h3 h4 h5 h6 svg path g circle rect line polyline polygon defs use symbol clipPath mask img picture canvas pre code blockquote table thead tbody tr th td hr br strong em b i small details summary dialog template style link meta title script".toLowerCase().split(" ");
+  const classNames = ["electron-dark", "electron-light", "electron-opaque", "macos-window-backdrop",
+    "main-surface", "app-shell-left-panel", "app-header-tint", "app-shell-main-content-top-fade",
+    "home-banners", "composer-surface-chrome", "group/home-suggestions", "group/project-selector", "thread-scroll-container"];
+  const moduleNames = ["MainContentSurface", "Header", "MainContentTopFade", "ComposerLayoutRoot",
+    "ComposerLayoutBody", "ComposerLayoutFooter", "ComposerHomeUtilityBar", "homeUtilityBar", "footer", "markdown"];
+  const testids = ["app-shell-header-context-menu-surface", "home-icon", "theme-preview"];
+  const themes = ["light", "dark", "system", "auto"];
+  const schemes = ["normal", "light", "dark", "light dark", "dark light", "only light", "only dark"];
+  const values = {
+    role: ["main", "navigation", "complementary", "banner", "contentinfo", "button", "textbox", "menu", "menuitem", "menuitemcheckbox", "menuitemradio", "dialog", "alertdialog", "listbox", "option", "tab", "tablist", "tabpanel", "checkbox", "radio", "radiogroup", "switch", "tooltip", "separator", "status", "alert", "presentation", "none"],
+    type: ["button", "submit", "reset", "text", "search", "email", "password", "number", "checkbox", "radio", "range", "file", "hidden"],
+    dir: ["ltr", "rtl", "auto"], name: ["appearance-theme"],
+    hidden: ["", "hidden", "until-found"], disabled: ["", "disabled"],
+    contenteditable: ["", "true", "false", "plaintext-only"], tabindex: ["-1", "0"],
+    "data-testid": testids, "data-theme": themes, "data-appearance": themes, "data-color-mode": themes,
+    "data-state": ["open", "closed", "checked", "unchecked", "on", "off", "active", "inactive"],
+    "data-rail-home-surface": ["home"], "data-feature": ["game-source"],
+    "data-markdown-text-style": ["assistant-message"], "data-message-author-role": ["user", "assistant", "system", "developer", "tool"],
+    "data-settings-panel-slug": ["general-settings", "appearance"],
+    "aria-current": ["false", "true", "page", "step", "location", "date", "time"],
+    "aria-haspopup": ["false", "true", "menu", "listbox", "tree", "grid", "dialog"],
+    "aria-orientation": ["horizontal", "vertical"], "aria-live": ["off", "polite", "assertive"],
+  };
+  ["aria-expanded", "aria-selected", "aria-hidden", "aria-modal", "aria-disabled"].forEach((key) => {
+    values[key] = ["true", "false"];
+  });
+  values["aria-checked"] = values["aria-pressed"] = ["true", "false", "mixed"];
+  const presence = ["href", "src", "title", "aria-label", "placeholder", "value", "style", "for",
+    "data-app-shell-surface-backing", "data-app-shell-main-surface", "data-app-shell-header-edge-scroll",
+    "data-app-shell-titlebar", "data-app-shell-main-content-top-fade", "data-composer-surface-variant",
+    "data-composer-radius-variant", "data-composer-footer-responsive", "data-local-conversation-user-anchor",
+    "data-local-conversation-final-assistant", "data-radix-popper-content-wrapper"];
+  const pick = (value, choices, fallback = null) => choices.includes(value) ? value : fallback;
+  const number = (value, max = 1000000) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? value : 0;
+  const count = (value) => Math.floor(number(value));
+  const tag = (value) => pick(value, tags, "other");
+  function classes(list) {
+    const out = new Set();
+    for (const value of Array.from(list || []).slice(0, 4000)) {
+      if (classNames.includes(value)) out.add(value);
+      else if (typeof value === "string") {
+        for (const name of moduleNames) {
+          const prefix = `_${name}${name === "markdown" ? "" : "_"}`;
+          if (value.startsWith(prefix)) out.add(prefix);
+        }
+      }
+    }
+    return Array.from(out).sort();
   }
-  var stats = {
-    nodes: 0,
-    truncatedDepth: 0,
-    truncatedChildren: 0,
-    truncatedMax: 0,
-    skinNodesSkipped: 0,
-    skinClassesFiltered: 0,
-  };
-  var classSet = new Set();
-  var testidSet = new Set();
-  var roleSet = new Set();
-  // Keep the fixture focused on the native renderer.  The shared runtime has
-  // no business-node classes, but its constructable-sheet fallback and the
-  // transient operation toast are still observable DOM nodes while a switch
-  // is in flight.  Filter the complete owned namespace so a snapshot taken
-  // during an operation cannot become a false selector baseline.
-  var SKIN_NODE_ID = {
-    "codex-dream-skin-style": true,
-    "codex-dream-skin-chrome": true,
-    "chatgpt-dream-skin-operation": true,
-  };
-  var SKIN_CLASS = /^(?:dream-|codex-dream-skin(?:-|$))/;
-  var VALUE_OK = /^(?:role|type|dir|name|hidden|disabled|contenteditable|tabindex|data-[a-z0-9-]+|aria-(?:expanded|selected|checked|current|hidden|haspopup|modal|orientation|live|disabled|pressed))$/i;
-  var VALUE_SENSITIVE = /name|title|label|value|content|url|href|path|text|user|email/i;
+  function attributes(list) {
+    const retained = {}, names = new Set();
+    for (const { name, value } of list) {
+      if (Object.hasOwn(values, name) && values[name].includes(value)) retained[name] = value;
+      else if (presence.includes(name)) names.add(name);
+    }
+    return { a: Object.fromEntries(Object.keys(retained).sort().map((key) => [key, retained[key]])), o: Array.from(names).sort() };
+  }
+  function themeAttrs(attrs) {
+    const out = {};
+    for (const key of ["data-theme", "data-appearance", "data-color-mode"]) {
+      if (themes.includes(attrs?.[key])) out[key] = attrs[key];
+    }
+    return out;
+  }
+  const protocol = (value) => pick(value, ["app:", "http:", "https:", "file:", "about:"], "other:");
+  function route(value) {
+    if (typeof value !== "string") return "other";
+    const first = value.split(/[?#]/)[0].replace(/^\/+/, "").split("/")[0];
+    if (["", "index.html", "home"].includes(first)) return "home";
+    if (["thread", "threads", "conversation", "conversations", "c"].includes(first)) return "thread";
+    if (["task", "tasks"].includes(first)) return "task";
+    return pick(first, ["settings", "detail"], "other");
+  }
+  function locationRoute(loc) {
+    return route(typeof loc?.hash === "string" && loc.hash.length > 1 ? loc.hash.slice(1) : loc?.pathname);
+  }
+  function targetUrl(value) {
+    try {
+      const url = new URL(value);
+      return `${protocol(url.protocol)}//fixture/${locationRoute(url)}`;
+    } catch { return "other://fixture/other"; }
+  }
+  const error = (value) => pick(value, ["capture-failed", "invalid-capture", "page-not-ready", "probe-failed",
+    "cdp-command-failed", "page-evaluation-failed", "cdp-connect-timeout", "cdp-connect-failed",
+    "cdp-session-closed", "cdp-command-timeout", "invalid-arguments", "invalid-port", "invalid-wait"], "capture-failed");
+  function signature(data, probeCount) {
+    if (!data || data.notReady || !Array.isArray(data.bits)) return { notReady: true };
+    const clean = {
+      bits: Array.from({ length: probeCount }, (unusedValue, index) => pick(data?.bits?.[index], [0, 1, 8], 8)),
+      route: route(data?.route), rootClasses: classes(data?.rootClasses),
+      scheme: pick(data?.scheme, schemes, "unknown"),
+    };
+    return { ...clean, s: JSON.stringify(clean) };
+  }
+  function capture(data, probes) {
+    if (data?.notReady) return { notReady: true, readyState: pick(data.readyState, ["loading", "interactive", "complete", "no-document"], "unknown") };
+    if (data?.error) return { error: error(data.error) };
+    if (!data?.tree || typeof data.tree !== "object") return { error: "invalid-capture" };
+    let nodes = 0;
+    function node(raw, depth) {
+      if (!raw || typeof raw !== "object" || nodes >= 30000 || depth > 45) return null;
+      nodes += 1;
+      const out = { t: tag(raw.t) };
+      if (raw.i === "root") out.i = "root";
+      const retainedClasses = classes(raw.c);
+      if (retainedClasses.length) out.c = retainedClasses;
+      const attrs = attributes(Object.entries(raw.a || {}).map(([name, value]) => ({ name, value })));
+      if (Object.keys(attrs.a).length) out.a = attrs.a;
+      const names = [...new Set([...attrs.o, ...(Array.isArray(raw.o) ? raw.o.filter((key) => presence.includes(key)) : [])])].sort();
+      if (names.length) out.o = names;
+      if (raw.x === 1) out.x = 1;
+      for (const key of ["sr", "d", "n"]) if (typeof raw[key] === "number") out[key] = count(raw[key]);
+      if (Array.isArray(raw.k) && depth < 45) {
+        const children = raw.k.slice(0, 300).map((child) => node(child, depth + 1)).filter(Boolean);
+        if (children.length) out.k = children;
+      }
+      return out;
+    }
+    const tree = node(data.tree, 0);
+    const summaryClasses = classes(data.summaries?.classes);
+    const modules = {};
+    for (const name of moduleNames) {
+      if (summaryClasses.includes(`_${name}${name === "markdown" ? "" : "_"}`)) modules[name] = ["present"];
+    }
+    const size = (raw) => ({ width: number(raw?.width, 65536), height: number(raw?.height, 65536) });
+    const stats = {};
+    for (const key of ["nodes", "truncatedDepth", "truncatedChildren", "truncatedMax", "skinNodesSkipped", "skinClassesFiltered"]) stats[key] = count(data.stats?.[key]);
+    const features = {};
+    for (const key of ["hasSelector", "adoptedStyleSheets", "constructableStyleSheet", "navigationApi", "registerProperty"]) features[key] = data.features?.[key] === true;
+    return {
+      meta: { devicePixelRatio: number(data.meta?.devicePixelRatio, 16), viewport: size(data.meta?.viewport), screen: size(data.meta?.screen),
+        urlProtocol: protocol(data.meta?.urlProtocol), route: route(data.meta?.route) },
+      skin: { active: data.skin?.active === true, disabled: data.skin?.disabled === true },
+      appearance: { rootClasses: classes(data.appearance?.rootClasses), bodyClasses: classes(data.appearance?.bodyClasses),
+        rootThemeAttrs: themeAttrs(data.appearance?.rootThemeAttrs), bodyThemeAttrs: themeAttrs(data.appearance?.bodyThemeAttrs),
+        computedColorScheme: pick(data.appearance?.computedColorScheme, schemes, "unknown"),
+        prefersDark: pick(data.appearance?.prefersDark, [true, false]) },
+      features, summaries: { uniqueClassCount: summaryClasses.length, classes: summaryClasses,
+        classesTruncated: data.summaries?.classesTruncated === true, modules,
+        testids: testids.filter((id) => Array.isArray(data.summaries?.testids) && data.summaries.testids.includes(id)),
+        roles: values.role.filter((role) => Array.isArray(data.summaries?.roles) && data.summaries.roles.includes(role)) },
+      probes: probes.map((probe, index) => {
+        const raw = data.probes?.[index];
+        const out = { key: probe.key, tier: probe.tier, selector: probe.selector, count: count(raw?.count) };
+        if (raw?.error) out.error = "probe-failed";
+        else if (raw?.sample) {
+          out.sample = { t: tag(raw.sample.t), c: classes(raw.sample.c) };
+          if (testids.includes(raw.sample.testid)) out.sample.testid = raw.sample.testid;
+        }
+        return out;
+      }), stats, tree,
+    };
+  }
+  function cdp(version) {
+    return { browser: typeof version?.Browser === "string" && /^(?:Headless)?Chrome\//.test(version.Browser) ? "chromium" : "other",
+      protocol: pick(version?.["Protocol-Version"], ["1.3"], "other") };
+  }
+  return { classes, attributes, tag, themeAttrs, protocol, locationRoute, targetUrl, error, signature, capture, cdp };
+}
 
+const PRIVACY = createPrivacyPolicy();
+
+function pageCapture(CFG, PROBE_LIST, privacy) {
+  if (typeof document === "undefined" || !document?.documentElement || document.readyState === "loading") {
+    return { notReady: true, readyState: typeof document === "undefined" ? "no-document" : document.readyState === "loading" ? "loading" : "unknown" };
+  }
+  const stats = { nodes: 0, truncatedDepth: 0, truncatedChildren: 0, truncatedMax: 0, skinNodesSkipped: 0, skinClassesFiltered: 0 };
+  const classSet = new Set(), testidSet = new Set(), roleSet = new Set();
+  const skinIds = ["codex-dream-skin-style", "codex-dream-skin-chrome", "chatgpt-dream-skin-operation"];
+  function nativeClasses(el) {
+    return privacy.classes(Array.from(el?.classList || []));
+  }
   function serialize(el, depth) {
-    if (!el || !el.tagName) return null;
-    if (stats.nodes >= CFG.maxNodes) {
-      stats.truncatedMax += 1;
-      return null;
-    }
-    if (el.id && SKIN_NODE_ID[el.id]) {
-      stats.skinNodesSkipped += 1;
-      return null;
-    }
+    if (!el?.tagName) return null;
+    if (stats.nodes >= CFG.maxNodes) { stats.truncatedMax += 1; return null; }
+    if (skinIds.includes(el.id)) { stats.skinNodesSkipped += 1; return null; }
     stats.nodes += 1;
-    var node = { t: el.tagName.toLowerCase() };
-    if (el.id && el.id.length <= 64) node.i = el.id;
-    var classes = [];
-    for (var ci = 0; ci < el.classList.length; ci += 1) {
-      var cls = el.classList[ci];
-      if (SKIN_CLASS.test(cls)) {
-        stats.skinClassesFiltered += 1;
-        continue;
-      }
-      classes.push(cls);
-      classSet.add(cls);
-    }
-    if (classes.length) node.c = classes.slice(0, 48);
-    var attrs = null;
-    var present = null;
-    for (var ai = 0; ai < el.attributes.length; ai += 1) {
-      var attr = el.attributes[ai];
-      var name = attr.name;
-      if (name === "class" || name === "id") continue;
-      if (name.indexOf("data-dream") === 0) continue;
-      var takeValue = VALUE_OK.test(name) && attr.value.length <= 80 &&
-        !(name.indexOf("data-") === 0 && VALUE_SENSITIVE.test(name));
-      if (takeValue) {
-        (attrs = attrs || {})[name] = attr.value;
-        if (name === "data-testid") testidSet.add(attr.value);
-        if (name === "role") roleSet.add(attr.value);
-      } else {
-        (present = present || []).push(name);
-      }
-    }
-    if (attrs) node.a = attrs;
-    if (present) node.o = present.slice(0, 24);
-    var child = el.firstChild;
-    while (child) {
-      if (child.nodeType === 3 && child.nodeValue && child.nodeValue.trim()) {
-        node.x = 1;
-        break;
-      }
-      child = child.nextSibling;
+    const node = { t: privacy.tag(el.tagName.toLowerCase()) };
+    if (el.id === "root") node.i = "root";
+    const rawClasses = Array.from(el.classList);
+    stats.skinClassesFiltered += rawClasses.filter((cls) => /^(?:dream-|codex-dream-skin(?:-|$))/.test(cls)).length;
+    const classes = privacy.classes(rawClasses);
+    if (classes.length) node.c = classes;
+    classes.forEach((cls) => classSet.add(cls));
+    const attrs = privacy.attributes(Array.from(el.attributes));
+    if (Object.keys(attrs.a).length) node.a = attrs.a;
+    if (attrs.o.length) node.o = attrs.o;
+    if (attrs.a["data-testid"]) testidSet.add(attrs.a["data-testid"]);
+    if (attrs.a.role) roleSet.add(attrs.a.role);
+    for (let child = el.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === 3 && child.nodeValue?.trim()) { node.x = 1; break; }
     }
     if (el.shadowRoot) node.sr = el.shadowRoot.childElementCount;
-    var kids = el.children;
-    if (kids.length) {
-      if (depth >= CFG.maxDepth) {
-        stats.truncatedDepth += 1;
-        node.d = kids.length;
-      } else {
-        if (kids.length > CFG.maxChildren) {
-          stats.truncatedChildren += 1;
-          node.n = kids.length;
-        }
-        var out = [];
-        var limit = Math.min(kids.length, CFG.maxChildren);
-        for (var ki = 0; ki < limit; ki += 1) {
-          var serialized = serialize(kids[ki], depth + 1);
+    if (el.children.length) {
+      if (depth >= CFG.maxDepth) { stats.truncatedDepth += 1; node.d = el.children.length; }
+      else {
+        if (el.children.length > CFG.maxChildren) { stats.truncatedChildren += 1; node.n = el.children.length; }
+        const out = [];
+        for (const child of Array.from(el.children).slice(0, CFG.maxChildren)) {
+          const serialized = serialize(child, depth + 1);
           if (serialized) out.push(serialized);
           if (stats.nodes >= CFG.maxNodes) break;
         }
@@ -162,151 +263,42 @@ function pageCapture(CFG, PROBE_LIST) {
     }
     return node;
   }
-
-  var tree = serialize(document.documentElement, 0);
-
-  var modules = {};
-  classSet.forEach(function (cls) {
-    var match = /^_([A-Za-z][A-Za-z0-9-]*?)_([a-z0-9]{3,12})(?:_\d+)?$/.exec(cls);
-    if (match) (modules[match[1]] = modules[match[1]] || []).push(match[2]);
-  });
-  Object.keys(modules).forEach(function (name) {
-    modules[name] = Array.from(new Set(modules[name])).sort();
-  });
-
-  var probes = PROBE_LIST.map(function (probe) {
+  const root = document.documentElement;
+  const tree = serialize(root, 0);
+  const probes = PROBE_LIST.map((probe) => {
     try {
-      var found = document.querySelectorAll(probe.selector);
-      var entry = { key: probe.key, tier: probe.tier, selector: probe.selector, count: found.length };
-      if (found.length) {
-        var first = found[0];
-        var sampleClasses = [];
-        for (var i = 0; i < first.classList.length && sampleClasses.length < 3; i += 1) {
-          if (!SKIN_CLASS.test(first.classList[i])) sampleClasses.push(first.classList[i]);
-        }
-        entry.sample = { t: first.tagName.toLowerCase(), c: sampleClasses };
-        var sampleTestid = first.getAttribute("data-testid");
-        if (sampleTestid) entry.sample.testid = sampleTestid;
-      }
+      const found = document.querySelectorAll(probe.selector);
+      const entry = { count: found.length };
+      if (found.length) entry.sample = { t: privacy.tag(found[0].tagName.toLowerCase()), c: nativeClasses(found[0]), testid: found[0].getAttribute("data-testid") };
       return entry;
-    } catch (error) {
-      return {
-        key: probe.key,
-        tier: probe.tier,
-        selector: probe.selector,
-        error: String((error && error.message) || error).slice(0, 120),
-      };
-    }
+    } catch { return { error: "probe-failed" }; }
   });
-
-  var features = {
-    hasSelector: (function () {
-      try { return CSS.supports("selector(:has(*))"); } catch (error) { return false; }
-    })(),
-    adoptedStyleSheets: "adoptedStyleSheets" in document,
-    constructableStyleSheet: (function () {
-      try { return Boolean(new CSSStyleSheet()); } catch (error) { return false; }
-    })(),
-    navigationApi: typeof navigation !== "undefined" && Boolean(navigation) &&
-      typeof navigation.addEventListener === "function",
-    registerProperty: typeof CSS !== "undefined" && typeof CSS.registerProperty === "function",
-  };
-
-  function nativeClasses(el) {
-    var out = [];
-    if (!el) return out;
-    for (var i = 0; i < el.classList.length; i += 1) {
-      if (!SKIN_CLASS.test(el.classList[i])) out.push(el.classList[i]);
-    }
-    return out;
-  }
-  function themeAttrs(el) {
-    var out = {};
-    if (!el) return out;
-    ["data-theme", "data-appearance", "data-color-mode"].forEach(function (name) {
-      var value = el.getAttribute(name);
-      if (value) out[name] = String(value).slice(0, 40);
-    });
-    return out;
-  }
-
-  var root = document.documentElement;
-  var skinState = window.__CODEX_DREAM_SKIN_STATE__;
-  var pathname = "";
-  try { pathname = location.pathname.split("/").pop() || ""; } catch (error) {}
-  var route = "";
-  try { route = location.hash ? location.hash.split("?")[0].slice(0, 64) : ""; } catch (error) {}
-
-  var classes = Array.from(classSet).sort();
-  var classesTruncated = classes.length > CFG.maxClasses;
-  if (classesTruncated) classes = classes.slice(0, CFG.maxClasses);
-
-  return {
-    meta: {
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
-      devicePixelRatio: window.devicePixelRatio,
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      screen: { width: (screen && screen.width) || 0, height: (screen && screen.height) || 0 },
-      urlProtocol: location.protocol,
-      urlFile: pathname.slice(0, 80),
-      route: route,
-    },
-    skin: {
-      active: Boolean(skinState),
-      disabled: window.__CODEX_DREAM_SKIN_DISABLED__ === true,
-      version: (skinState && skinState.version) || null,
-      themeId: (skinState && skinState.themeId) || null,
-      revision: (skinState && skinState.revision) || null,
-    },
-    appearance: {
-      rootClasses: nativeClasses(root),
-      bodyClasses: nativeClasses(document.body),
-      rootThemeAttrs: themeAttrs(root),
-      bodyThemeAttrs: themeAttrs(document.body),
-      computedColorScheme: (function () {
-        try { return getComputedStyle(root).colorScheme || ""; } catch (error) { return ""; }
-      })(),
-      prefersDark: (function () {
-        try { return window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (error) { return null; }
-      })(),
-    },
-    features: features,
-    summaries: {
-      uniqueClassCount: classSet.size,
-      classes: classes,
-      classesTruncated: classesTruncated,
-      modules: modules,
-      testids: Array.from(testidSet).sort().slice(0, CFG.maxTestids),
-      roles: Array.from(roleSet).sort(),
-    },
-    probes: probes,
-    stats: stats,
-    tree: tree,
-  };
+  const themeAttrs = (el) => privacy.themeAttrs(Object.fromEntries(["data-theme", "data-appearance", "data-color-mode"].map((key) => [key, el?.getAttribute(key)])));
+  const attempt = (fn, fallback = false) => { try { return fn(); } catch { return fallback; } };
+  return privacy.capture({
+    meta: { devicePixelRatio: window.devicePixelRatio, viewport: { width: window.innerWidth, height: window.innerHeight },
+      screen: { width: screen.width, height: screen.height }, urlProtocol: location.protocol, route: privacy.locationRoute(location) },
+    skin: { active: Boolean(window.__CODEX_DREAM_SKIN_STATE__), disabled: window.__CODEX_DREAM_SKIN_DISABLED__ === true },
+    appearance: { rootClasses: nativeClasses(root), bodyClasses: nativeClasses(document.body),
+      rootThemeAttrs: themeAttrs(root), bodyThemeAttrs: themeAttrs(document.body),
+      computedColorScheme: attempt(() => getComputedStyle(root).colorScheme, "unknown"),
+      prefersDark: attempt(() => window.matchMedia("(prefers-color-scheme: dark)").matches, null) },
+    features: { hasSelector: attempt(() => CSS.supports("selector(:has(*))")), adoptedStyleSheets: "adoptedStyleSheets" in document,
+      constructableStyleSheet: attempt(() => Boolean(new CSSStyleSheet())),
+      navigationApi: typeof navigation !== "undefined" && typeof navigation?.addEventListener === "function",
+      registerProperty: typeof CSS !== "undefined" && typeof CSS.registerProperty === "function" },
+    summaries: { classes: Array.from(classSet).sort(), testids: Array.from(testidSet), roles: Array.from(roleSet) },
+    probes, stats, tree,
+  }, PROBE_LIST);
 }
 
-/** 页面侧轻量签名：探针命中位 + 路由 + 根类名。签名变化 = 出现新状态。同样自包含。 */
-function pageSignature(PROBE_LIST) {
-  if (typeof document === "undefined" || !document || !document.documentElement) return { notReady: true };
-  var bits = [];
-  for (var i = 0; i < PROBE_LIST.length; i += 1) {
-    try {
-      bits.push(document.querySelectorAll(PROBE_LIST[i].selector).length ? 1 : 0);
-    } catch (error) {
-      bits.push(8);
-    }
-  }
-  var route = "";
-  try { route = location.hash ? location.hash.split("?")[0].slice(0, 64) : ""; } catch (error) {}
-  var rootClasses = "";
-  try {
-    rootClasses = Array.prototype.filter.call(document.documentElement.classList, function (cls) {
-      return !/^(?:dream-|codex-dream-skin(?:-|$))/.test(cls);
-    }).sort().join(".");
-  } catch (error) {}
-  return { s: bits.join("") + "|" + route + "|" + rootClasses };
+function pageSignature(PROBE_LIST, privacy) {
+  if (typeof document === "undefined" || !document?.documentElement) return { notReady: true };
+  return privacy.signature({
+    bits: PROBE_LIST.map((probe) => { try { return document.querySelectorAll(probe.selector).length ? 1 : 0; } catch { return 8; } }),
+    route: privacy.locationRoute(location), rootClasses: Array.from(document.documentElement.classList),
+    scheme: (() => { try { return getComputedStyle(document.documentElement).colorScheme; } catch { return "unknown"; } })(),
+  }, PROBE_LIST.length);
 }
 
 function parseArgs(argv) {
@@ -320,13 +312,13 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") {
       console.log("用法: node capture-dom-fixture.mjs [--watch] [--port N] [--out file.json] [--wait 秒]");
       process.exit(0);
-    } else throw new Error(`未知参数: ${arg}`);
+    } else throw new Error("invalid-arguments");
   }
   if (options.port !== null && (!Number.isInteger(options.port) || options.port < 1024 || options.port > 65535)) {
-    throw new Error(`无效端口: ${options.port}`);
+    throw new Error("invalid-port");
   }
   if (!Number.isFinite(options.waitSeconds) || options.waitSeconds < 0 || options.waitSeconds > 600) {
-    throw new Error(`无效等待秒数: ${options.waitSeconds}`);
+    throw new Error("invalid-wait");
   }
   return options;
 }
@@ -446,10 +438,10 @@ class CdpSession {
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         try { this.ws.close(); } catch {}
-        reject(new Error("CDP WebSocket 连接超时"));
+        reject(new Error("cdp-connect-timeout"));
       }, 6000);
       this.ws.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-      this.ws.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("CDP WebSocket 连接失败")); }, { once: true });
+      this.ws.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("cdp-connect-failed")); }, { once: true });
     });
     this.ws.addEventListener("message", (event) => this.onMessage(event));
     this.ws.addEventListener("close", () => this.close());
@@ -469,17 +461,17 @@ class CdpSession {
     if (!waiter) return;
     clearTimeout(waiter.timeout);
     this.pending.delete(message.id);
-    if (message.error) waiter.reject(new Error(`${message.error.message} (${message.error.code})`));
+    if (message.error) waiter.reject(new Error("cdp-command-failed"));
     else waiter.resolve(message.result);
   }
 
   send(method, params = {}, timeoutMs = 30000) {
-    if (this.closed) return Promise.reject(new Error("CDP 会话已关闭"));
+    if (this.closed) return Promise.reject(new Error("cdp-session-closed"));
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       const timeout = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`CDP 命令超时: ${method}`));
+        reject(new Error("cdp-command-timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timeout });
       try {
@@ -487,7 +479,7 @@ class CdpSession {
       } catch (error) {
         clearTimeout(timeout);
         this.pending.delete(id);
-        reject(error);
+        reject(new Error("cdp-command-failed"));
       }
     });
   }
@@ -500,8 +492,7 @@ class CdpSession {
       userGesture: false,
     });
     if (result.exceptionDetails) {
-      const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-      throw new Error(`页面执行失败: ${String(detail).slice(0, 200)}`);
+      throw new Error("page-evaluation-failed");
     }
     return result.result?.value;
   }
@@ -509,7 +500,7 @@ class CdpSession {
   close() {
     for (const waiter of this.pending.values()) {
       clearTimeout(waiter.timeout);
-      waiter.reject(new Error("CDP 会话已关闭"));
+      waiter.reject(new Error("cdp-session-closed"));
     }
     this.pending.clear();
     if (!this.closed) {
@@ -520,11 +511,11 @@ class CdpSession {
 }
 
 function buildExpression() {
-  return `(${pageCapture.toString()})(${JSON.stringify(CAPTURE_CFG)}, ${JSON.stringify(PROBES)})`;
+  return `(${pageCapture.toString()})(${JSON.stringify(CAPTURE_CFG)}, ${JSON.stringify(PROBES)}, (${createPrivacyPolicy.toString()})())`;
 }
 
 function buildSignatureExpression() {
-  return `(${pageSignature.toString()})(${JSON.stringify(PROBES)})`;
+  return `(${pageSignature.toString()})(${JSON.stringify(PROBES)}, (${createPrivacyPolicy.toString()})())`;
 }
 
 function deriveLabel(data) {
@@ -544,8 +535,7 @@ async function connectFirstAppTarget(port) {
   if (!targets.length) return null;
   const target = targets[0];
   const session = await new CdpSession(target, port).open();
-  const url = String(target.url || "");
-  return { session, url: url.startsWith("app://") ? url.slice(0, 120) : `${url.split(":")[0]}://…` };
+  return { session, url: PRIVACY.targetUrl(target.url) };
 }
 
 async function watchMode(options, found) {
@@ -588,7 +578,7 @@ async function watchMode(options, found) {
     }
     let signature = null;
     try {
-      signature = await connection.session.evaluate(signatureExpression);
+      signature = PRIVACY.signature(await connection.session.evaluate(signatureExpression), PROBES.length);
     } catch {
       await sleep(900);
       continue;
@@ -606,15 +596,15 @@ async function watchMode(options, found) {
     // 同一签名连续两拍（约 1.4s）才算稳定，避开动画/过渡半态
     if (stableTicks === 1 && !seen.has(signature.s)) {
       try {
-        const data = await connection.session.evaluate(expression);
+        const data = PRIVACY.capture(await connection.session.evaluate(expression), PROBES);
         if (data && !data.error && !data.notReady) {
           seen.add(signature.s);
           const label = deriveLabel(data);
-          states.push({ index: states.length + 1, label, url: connection.url, signature: signature.s, data });
+          states.push({ index: states.length + 1, label, url: connection.url, signature, data });
           console.log(`  ✔ 状态 #${states.length}: ${label}（节点 ${data.stats.nodes}）`);
         }
       } catch (error) {
-        console.log(`  ⚠ 本状态抓取失败: ${String(error.message || error).slice(0, 80)}（继续监听）`);
+        console.log(`  ⚠ 本状态抓取失败: ${PRIVACY.error(error?.message)}（继续监听）`);
       }
     }
     await sleep(700);
@@ -626,24 +616,39 @@ async function watchMode(options, found) {
     process.exit(4);
   }
 
-  const fixture = {
-    schema: "codex-dom-fixture/1",
-    tool: { name: "capture-dom-fixture", version: TOOL_VERSION, mode: "watch" },
-    capturedAt: new Date().toISOString(),
-    host: { platform: os.platform(), release: os.release(), arch: os.arch(), node: process.version },
-    cdp: { port: found.port, version: found.version },
-    targets: states,
-  };
+  const body = serializeFixture("watch", found, states);
   const outFile = options.out ??
     path.resolve(`codex-dom-fixture-${os.platform()}-watch-${timestamp()}.json`);
   await fs.mkdir(path.dirname(outFile), { recursive: true });
-  const body = JSON.stringify(fixture, null, 1);
   await fs.writeFile(outFile, body);
   console.log(`\n共捕获 ${states.length} 个状态:`);
   for (const state of states) console.log(`  #${state.index} ${state.label}`);
-  console.log(`→ 已写入 ${outFile}（${(body.length / 1024 / 1024).toFixed(2)} MB）`);
+  console.log(`→ 已写入指定快照文件（${(body.length / 1024 / 1024).toFixed(2)} MB）`);
   console.log("下一步: 把该 JSON 文件发回分析方。");
   process.exitCode = 0;
+}
+
+function serializeFixture(mode, found, targets) {
+  const platform = ["darwin", "win32", "linux"].includes(os.platform()) ? os.platform() : "other";
+  const arch = ["arm64", "x64", "ia32"].includes(os.arch()) ? os.arch() : "other";
+  const cleanTargets = targets.map((entry, index) => {
+    const data = PRIVACY.capture(entry.data, PROBES);
+    if (data.notReady) throw new Error("page-not-ready");
+    const clean = { index: index + 1, url: PRIVACY.targetUrl(entry.url), data };
+    if (mode === "watch") {
+      clean.label = deriveLabel(data);
+      clean.signature = PRIVACY.signature(entry.signature, PROBES.length).s;
+    }
+    return clean;
+  });
+  return JSON.stringify({
+    schema: "codex-dom-fixture/1",
+    tool: { name: "capture-dom-fixture", version: TOOL_VERSION, mode },
+    capturedAt: new Date().toISOString(), host: { platform, arch },
+    cdp: { port: Number.isInteger(found.port) && found.port >= 1024 && found.port <= 65535 ? found.port : null,
+      version: PRIVACY.cdp(found.version) },
+    targets: cleanTargets,
+  }, null, 1);
 }
 
 function timestamp() {
@@ -653,14 +658,14 @@ function timestamp() {
 }
 
 function printTargetSummary(entry) {
-  const data = entry.data;
-  console.log(`\n── 页面 ${entry.index}${entry.url ? ` · ${entry.url}` : ""} ──`);
+  const data = PRIVACY.capture(entry.data, PROBES);
+  console.log(`\n── 页面 ${entry.index} · ${PRIVACY.targetUrl(entry.url)} ──`);
   if (data.error) {
     console.log(`  采集失败: ${data.error}`);
     return;
   }
   const skin = data.skin.active
-    ? `皮肤已注入 v${data.skin.version ?? "?"} theme=${data.skin.themeId ?? "?"}（快照已过滤皮肤痕迹）`
+    ? "皮肤已注入（快照已过滤皮肤痕迹）"
     : "无皮肤（原生 DOM）";
   console.log(`  ${skin}`);
   console.log(`  节点 ${data.stats.nodes} · 唯一类名 ${data.summaries.uniqueClassCount} · testid ${data.summaries.testids.length} · 外观 ${data.appearance.computedColorScheme || "?"}`);
@@ -674,7 +679,7 @@ function printTargetSummary(entry) {
 
 async function main() {
   if (typeof WebSocket !== "function") {
-    console.error("此脚本需要 Node.js 22+（内置 WebSocket）。当前版本: " + process.version);
+    console.error("此脚本需要 Node.js 22+（内置 WebSocket）。");
     process.exit(2);
   }
   const options = parseArgs(process.argv);
@@ -689,7 +694,7 @@ async function main() {
     );
     process.exit(2);
   }
-  console.log(`✔ CDP 端口 ${found.port} · ${found.version?.Browser ?? "unknown"}`);
+  console.log(`✔ CDP 端口 ${found.port} · ${PRIVACY.cdp(found.version).browser}`);
 
   if (options.watch) {
     await watchMode(options, found);
@@ -706,21 +711,20 @@ async function main() {
   const expression = buildExpression();
   const captured = [];
   for (const [index, target] of targets.slice(0, MAX_TARGETS).entries()) {
-    const url = String(target.url || "");
-    const safeUrl = url.startsWith("app://") ? url.slice(0, 120) : `${url.split(":")[0]}://…`;
+    const safeUrl = PRIVACY.targetUrl(target.url);
     let session = null;
     try {
       session = await new CdpSession(target, found.port).open();
-      let data = await session.evaluate(expression);
+      let data = PRIVACY.capture(await session.evaluate(expression), PROBES);
       const readyDeadline = Date.now() + 25000;
       while (data?.notReady && Date.now() < readyDeadline) {
         await sleep(1200);
-        data = await session.evaluate(expression);
+        data = PRIVACY.capture(await session.evaluate(expression), PROBES);
       }
-      if (data?.notReady) data = { error: `页面始终未就绪 (readyState=${data.readyState})` };
+      if (data?.notReady) data = { error: "page-not-ready" };
       captured.push({ index: index + 1, url: safeUrl, data });
     } catch (error) {
-      captured.push({ index: index + 1, url: safeUrl, data: { error: String(error.message || error) } });
+      captured.push({ index: index + 1, url: safeUrl, data: { error: PRIVACY.error(error?.message) } });
     } finally {
       session?.close();
     }
@@ -733,30 +737,22 @@ async function main() {
     process.exit(4);
   }
 
-  const fixture = {
-    schema: "codex-dom-fixture/1",
-    tool: { name: "capture-dom-fixture", version: TOOL_VERSION },
-    capturedAt: new Date().toISOString(),
-    host: { platform: os.platform(), release: os.release(), arch: os.arch(), node: process.version },
-    cdp: { port: found.port, version: found.version },
-    targets: captured,
-  };
+  const body = serializeFixture("one-shot", found, captured);
   const outFile = options.out ??
     path.resolve(`codex-dom-fixture-${os.platform()}-${timestamp()}.json`);
   await fs.mkdir(path.dirname(outFile), { recursive: true });
-  const body = JSON.stringify(fixture, null, 1);
   await fs.writeFile(outFile, body);
 
   for (const entry of captured) printTargetSummary(entry);
-  console.log(`\n→ 已写入 ${outFile}（${(body.length / 1024 / 1024).toFixed(2)} MB）`);
+  console.log(`\n→ 已写入指定快照文件（${(body.length / 1024 / 1024).toFixed(2)} MB）`);
   console.log("下一步: 把该 JSON 文件发回分析方；另一平台运行同一脚本后对比两份快照。");
 }
 
 process.on("unhandledRejection", (reason) => {
-  console.error(`警告: ${String((reason && reason.message) || reason).slice(0, 120)}`);
+  console.error(`警告: ${PRIVACY.error(reason?.message)}`);
 });
 
 main().catch((error) => {
-  console.error(`失败: ${error.message}`);
+  console.error(`失败: ${PRIVACY.error(error?.message)}`);
   process.exit(1);
 });

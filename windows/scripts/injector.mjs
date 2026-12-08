@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fetchCdpJson } from "../assets/cdp-json.mjs";
 import { readThemeTransparency, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants } from "node:fs";
 import { createHash } from "node:crypto";
@@ -406,21 +407,6 @@ class BrowserIdentityAnchor {
       try { this.ws.close(); } catch {}
     }
     this.closed = true;
-  }
-}
-
-async function fetchCdpJson(port, resource) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}${resource}`, {
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

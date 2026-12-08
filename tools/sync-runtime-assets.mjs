@@ -143,6 +143,10 @@ const sourceImageMetadata = await fs.readFile(
 );
 const outputs = [
   {
+    content: await fs.readFile(path.join(projectRoot, "runtime", "cdp-json.mjs"), "utf8"),
+    paths: ["macos/assets/cdp-json.mjs", "windows/assets/cdp-json.mjs"],
+  },
+  {
     content: await fs.readFile(path.join(projectRoot, "runtime", "theme-preferences.mjs"), "utf8"),
     paths: ["macos/assets/theme-preferences.mjs", "windows/assets/theme-preferences.mjs"],
   },
