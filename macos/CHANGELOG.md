@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.25
+
+- 修复 macOS 在 `config.toml` 含有与主题无关的合法 TOML 多行字符串（包括 MCP 参数）时拒绝安装或恢复外观的问题；保留这些内容，只改写受管外观设置，歧义或未闭合配置仍会被拒绝（[#485](https://github.com/Fei-Away/Codex-Dream-Skin/pull/485)）。
+- 后续 GitHub Release 默认展示完整英文说明，顶部保留对应版本的中文入口，下载与安装信息英文在前。完整说明见 [v1.5.25 发布说明](../docs/releases/v1.5.25.md)。
+
 ## 1.5.24
 
 - 修复原生锚定会话预览卡片偏到窗口左上角的问题；仅将模糊滤镜移至实际卡片，保留公开主题部件、社区滤镜值、背景与文字样式（[#469](https://github.com/Fei-Away/Codex-Dream-Skin/issues/469)、[#480](https://github.com/Fei-Away/Codex-Dream-Skin/pull/480)，感谢 @LingYingNX）。
