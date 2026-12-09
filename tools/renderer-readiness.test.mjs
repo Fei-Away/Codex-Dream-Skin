@@ -30,9 +30,12 @@ for (const [platform, assess] of [["macos", macos.assessRendererVerification], [
       };
       const original = structuredClone({ renderer, nativeWindow, expected });
       const result = await assess(renderer, nativeWindow, expected);
-      assert.equal(result.pass, fixture.platformPass?.[platform] ?? fixture.pass);
-      const verdict = assessRendererReadiness(renderer, nativeWindow, expected, platform);
+      assert.equal(result.pass, fixture.pass);
+      const verdict = assessRendererReadiness(renderer,
+        matrix.nativeWindows[fixture.nativeWindow ?? "ready"].macos, expected);
       assert.equal(verdict.pass, result.pass);
+      assert.deepEqual(result.readiness, verdict, "Both adapters expose the complete shared diagnostic verdict");
+      if (fixture.failedChecks) assert.deepEqual(verdict.failedChecks, fixture.failedChecks);
       const checks = platform === "macos" ? result.checks : result.readiness;
       for (const key of ["windowPass", "viewportPass", "structurePass", "nativeWindowPass", "fallbackWindowPass"]) {
         assert.equal(checks[key], verdict[key], key);
