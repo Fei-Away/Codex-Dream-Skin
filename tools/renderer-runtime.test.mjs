@@ -629,6 +629,15 @@ export async function runRendererRuntimeTest(assetRoot) {
     "Popup overlap blur must require uploaded alpha so legacy themes retain their rendering");
   assert.doesNotMatch(popupBlur[2], /(?:background(?:-color)?|opacity|--ds-upload-[\w-]+)\s*:/,
     "Popup readability must not replace uploaded alpha with an opaque background");
+  const selectionToolbar = '[role="presentation"].pointer-events-auto.w-fit.max-w-full.overflow-hidden.rounded-lg.bg-surface-elevated-secondary';
+  assert.ok(popupBlur[1].includes(selectionToolbar),
+    "The painted selection toolbar must obscure conversation glyphs while retaining uploaded alpha");
+  const annotationSurface = popupRules.find((rule) => rule[1].replace(/\s+/g, " ").trim()
+    === 'html[data-dream-skin="active"][data-dream-upload-alpha="true"] [data-selected-text-annotation-editor] [data-browser-comment-editor-surface] > .pointer-events-auto.isolate.bg-surface-elevated-secondary');
+  assert.ok(annotationSurface,
+    "Only the selected-text annotation editor's isolated painted card needs an opaque readability surface");
+  assert.equal(annotationSurface[2].trim(), 'background-color: rgb(var(--ds-panel-2-rgb)) !important;',
+    "The annotation card must use the theme palette without altering layout, focus, opacity or anchored-dialog ownership");
   const popupText = popupRules.find((rule) => rule[1].includes('[data-composer-overlay-floating-ui="true"]')
     && rule[1].includes('[data-dream-upload-alpha="true"]')
     && /--color-codex-description:\s*var\(--ds-text\)/.test(rule[2]));
