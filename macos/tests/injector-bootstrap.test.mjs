@@ -8,6 +8,7 @@ import { cleanupExcludedSurface, earlyPayloadFor } from "../scripts/injector.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
 const injectorPath = path.resolve(here, "../scripts/injector.mjs");
 const source = await fs.readFile(injectorPath, "utf8");
+const readinessSource = await fs.readFile(path.resolve(here, "../assets/renderer-readiness.mjs"), "utf8");
 const shellSelector = 'main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"])';
 
 function createFixture() {
@@ -225,7 +226,8 @@ assert.match(
   /const suggestionLabelColorsMatch = visibleSuggestionLabels\.every\(/,
   "Live verification must reject visible home suggestion labels that diverge from the themed card color.",
 );
-assert.match(source, /visibleSuggestionLabels\.length >= result\.visibleCardCount/);
-assert.match(source, /result\.suggestionLabelColorsMatch/);
+assert.match(source, /assessRendererReadiness\(result, nativeWindow, expected, "macos"\)/);
+assert.match(readinessSource, /visibleSuggestionLabels\.length >= renderer\.visibleCardCount/);
+assert.match(readinessSource, /renderer\.suggestionLabelColorsMatch/);
 
 console.log("PASS: early injection is L0-ready, generation-safe, and removed on shutdown.");

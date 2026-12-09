@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { fetchCdpJson } from "../assets/cdp-json.mjs";
+import { assessRendererReadiness } from "../assets/renderer-readiness.mjs";
 import { readThemePreferences, validateAppearancePresets, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1180,6 +1181,24 @@ export async function cleanupExcludedSurface(session) {
   return verifyRemovedSession(session);
 }
 
+export function assessRendererVerification(renderer, nativeWindow, expected) {
+  const result = { ...renderer };
+  const {
+    pass, homeComposerPass, windowPass, documentPass, viewportPass, structurePass,
+    nativeWindowPass, fallbackWindowPass,
+  } = assessRendererReadiness(result, nativeWindow, expected, "windows");
+  result.nativeWindow = nativeWindow;
+  result.expectedThemeId = expected.expectedThemeId;
+  result.expectedRevision = expected.expectedRevision;
+  result.readiness = {
+    windowPass, documentPass, viewportPass, structurePass,
+    nativeWindowPass, fallbackWindowPass,
+  };
+  result.homeComposerPass = homeComposerPass;
+  result.pass = pass;
+  return result;
+}
+
 export async function verifySession(
   session,
   targetId,
@@ -1187,7 +1206,7 @@ export async function verifySession(
   expectedRevision = null,
 ) {
   const nativeWindow = await inspectTargetWindow(session, targetId);
-  return session.evaluate(`(() => {
+  const renderer = await session.evaluate(`(() => {
     const box = (node) => {
       if (!node) return null;
       const r = node.getBoundingClientRect();
@@ -1313,63 +1332,13 @@ export async function verifySession(
         y: document.documentElement.scrollHeight > document.documentElement.clientHeight,
       },
     };
-    const homeScope = result.scope?.baseState === 'home' || result.homePresent;
-    const l1ScopePass = result.scope?.level === 'L1' &&
-      Array.isArray(result.scope?.missingL1) && result.scope.missingL1.length === 0;
-    const genericStructurePass = l1ScopePass && Boolean(result.genericMain?.visible) &&
-      Boolean(result.genericInput?.visible || (homeScope && result.homeSurface?.visible));
-    const l0StructurePass = result.scope?.level === 'L0' &&
-      result.scope?.baseState === 'settings' && Boolean(result.settingsAnchor?.visible);
-    const structurePass = l0StructurePass || (l1ScopePass &&
-      (Boolean(result.shell?.visible && result.sidebar?.visible) || genericStructurePass));
-    const documentPass = result.documentVisibility === 'visible' && !result.documentHidden;
-    const viewportPass = result.viewport.width >= ${MIN_RENDERER_VIEWPORT_WIDTH} &&
-      result.viewport.height >= ${MIN_RENDERER_VIEWPORT_HEIGHT};
-    const nativeWindowPass = result.nativeWindow?.pass === true;
-    // Codex 26.721.x (Chrome/150) cannot resolve a native window for our target
-    // even when that window is real, focused and on-screen (-32000), and older
-    // builds omit the Browser domain outright (-32601). The injector classifies
-    // both as unsupported; in that case fall back to the renderer's own
-    // visibility evidence instead of failing every install. documentPass and
-    // viewportPass below stay hard requirements, so a genuinely hidden or
-    // collapsed window still fails closed. Mirrors the macOS
-    // assessRendererVerification fallbackWindowPass. See #256.
-    const fallbackWindowPass = result.nativeWindow?.unsupported === true;
-    const windowPass = nativeWindowPass || fallbackWindowPass;
-    const expectedThemeId = ${JSON.stringify(expectedThemeId)};
-    const expectedRevision = ${JSON.stringify(expectedRevision)};
-    const payloadPass = (!expectedThemeId || result.themeId === expectedThemeId) &&
-      (!expectedRevision || result.revision === expectedRevision);
-    result.expectedThemeId = expectedThemeId;
-    result.expectedRevision = expectedRevision;
-    result.readiness = {
-      windowPass, documentPass, viewportPass, structurePass,
-      nativeWindowPass, fallbackWindowPass,
-    };
-    // A visible shell can coexist with a Home composer pushed below the window.
-    // Mere intersection is insufficient: the observed Windows regression left
-    // only 37px of a 98px composer inside a 600px viewport. Keep this requirement
-    // scoped to Home, since tool/settings pages can legitimately omit input.
-    const homeComposer = result.composer ?? result.genericInput;
-    result.homeComposerPass = !homeScope || Boolean(
-      homeComposer?.visible && homeComposer.withinViewport
-    );
-    const homePass = !homeScope || (
-      result.homeComposerPass &&
-      result.homePresent && Boolean(result.homeSurface?.visible) &&
-      ((result.hero?.visible && result.hero.width >= 280 && result.hero.height >= 120) ||
-        Boolean(result.genericMain?.visible)) &&
-      (!result.suggestionsPresent || result.visibleCardCount === 0 || (
-        result.suggestionLabels.filter((item) => item?.visible).length >= result.visibleCardCount &&
-        result.suggestionLabelColorsMatch
-      ))
-    );
-    result.pass = result.installed && result.version === result.expectedVersion &&
-      result.stylePresent && result.businessClassPollution === 0 && !result.documentOverflow.x &&
-      windowPass && documentPass && viewportPass && structurePass &&
-      payloadPass && homePass;
     return result;
   })()`);
+  return assessRendererVerification(renderer, nativeWindow, {
+    skinVersion: SKIN_VERSION,
+    expectedThemeId,
+    expectedRevision,
+  });
 }
 
 async function waitForVerifiedSession(
