@@ -222,11 +222,11 @@ assert.match(
   "The watcher must not run the full payload twice after a successful early install.",
 );
 assert.match(
-  source,
+  readinessSource,
   /const suggestionLabelColorsMatch = visibleSuggestionLabels\.every\(/,
   "Live verification must reject visible home suggestion labels that diverge from the themed card color.",
 );
-assert.match(source, /assessRendererReadiness\(result, nativeWindow, expected, "macos"\)/);
+assert.match(source, /assessRendererReadiness\(result, nativeWindow, expected\)/);
 assert.match(readinessSource, /visibleSuggestionLabels\.length >= renderer\.visibleCardCount/);
 assert.match(readinessSource, /renderer\.suggestionLabelColorsMatch/);
 

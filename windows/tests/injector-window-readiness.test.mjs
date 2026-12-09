@@ -190,14 +190,15 @@ async function verify(overrides = {}) {
 test("normal L1 renderer requires and records the exact target window binding", async () => {
   const { result, session } = await verify();
   assert.equal(result.pass, true);
-  assert.deepEqual({ ...result.readiness }, {
+  for (const [key, value] of Object.entries({
     windowPass: true,
     documentPass: true,
     viewportPass: true,
     structurePass: true,
     nativeWindowPass: true,
     fallbackWindowPass: false,
-  });
+  })) assert.equal(result.readiness[key], value, key);
+  assert.deepEqual(result.readiness.failedChecks, []);
   assert.deepEqual(session.calls, [
     { method: "Browser.getWindowForTarget", params: { targetId: "page-main" } },
     { method: "Browser.getWindowBounds", params: { windowId: 41 } },
