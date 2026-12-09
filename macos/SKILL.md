@@ -16,6 +16,14 @@ This file is an optional Codex capability entry. The delivery is a complete stan
 4. Verify the live result with `Verify Codex Dream Skin.command`. A pass requires a visible native sidebar and composer, no horizontal overflow, non-interactive decoration, and—on the home route—a continuous wallpaper with live native heading, project controls, and any suggestion cards exposed by the current Codex version.
 5. Restore the official appearance with `Restore Codex Dream Skin.command`.
 
+## Code execution when GUI tools are unavailable
+
+If GUI tools time out, are unavailable, or refuse access, follow the macOS code-execution acceptance path in root `AGENTS.md` and `docs/releases/README.md`. Execute the project's affected production entry points or modules with isolated temporary data, asserting import/no-auto-switch, explicit theme selection, preferences and recovery as applicable. Exercise affected renderer/CSS behavior in an isolated fixture and assert DOM, computed styles or layout. Reuse valid results; static inspection, syntax checks or stubs alone do not constitute this acceptance.
+
+Tie execution evidence to the final candidate commit and verify that affected packaged modules match that source. Record commands, assertions and untested native interactions. When these checks and applicable CI pass and no known release blocker remains, this path permits release without requiring the owner to operate the UI or approve the same fallback again. Do not describe isolated results as a native picker or live official-app pass. Known native-interaction defects still require evidence for that behavior; actual failures remain blockers.
+
+An explicit tool safety refusal must not be bypassed through CDP, AppleScript or another controller for the same target. Test project-owned code in isolation instead. This path changes the acceptance method; signature, application identity, package validation and restart-consent guardrails remain in force.
+
 ## Guardrails
 
 - Never modify the official `.app`, `app.asar`, or its code signature.
