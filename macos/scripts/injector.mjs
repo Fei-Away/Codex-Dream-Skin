@@ -922,12 +922,17 @@ function operationUiExpression(action, token, state = "loading", message = "") {
     const config = ${JSON.stringify(config)};
     const hostId = ${JSON.stringify(OPERATION_UI_HOST_ID)};
     const registryKey = ${JSON.stringify(OPERATION_UI_REGISTRY_KEY)};
+    const closedKey = registryKey + "_closed";
     const css = ${JSON.stringify(OPERATION_UI_CSS)};
     const revealDelayMs = 16;
     const minimumLoadingMs = 700;
     const stateTtl = (value) => value === "loading" ? 180000
       : value === "success" ? 1800 : value === "cancelled" ? 2400 : 6000;
     const issuedAt = (value) => Number(String(value).split(":")[1]) || 0;
+    const closeToken = () => {
+      const closed = window[closedKey] || [];
+      window[closedKey] = [...closed.filter((token) => token !== config.token), config.token].slice(-8);
+    };
     const positionInMainArea = (host) => {
       const main = document.querySelector(${selectorLiteral("shell-main")}) ||
         document.querySelector('[role="main"]') || document.documentElement;
@@ -945,7 +950,7 @@ function operationUiExpression(action, token, state = "loading", message = "") {
     const removeHost = (expectedToken, force = false) => {
       const host = document.getElementById(hostId);
       const registry = window[registryKey];
-      if (!force && host?.dataset.operationToken !== expectedToken) return false;
+      if (!force && host && host.dataset.operationToken !== expectedToken) return false;
       if (!force && registry?.token && registry.token !== expectedToken) return false;
       clearTimer(registry?.showTimer);
       clearTimer(registry?.expiryTimer);
@@ -956,17 +961,23 @@ function operationUiExpression(action, token, state = "loading", message = "") {
     };
     if (config.action === "clear") {
       removeHost("", true);
+      delete window[closedKey];
       return { visible: false, cleared: true };
     }
     if (config.action === "hide") {
+      closeToken();
       return { visible: false, removed: removeHost(config.token) };
     }
     let host = document.getElementById(hostId);
+    if (config.state === "loading" && window[closedKey]?.includes(config.token)) {
+      return { visible: host?.dataset.operationToken === config.token, stale: true };
+    }
     if (config.action === "show") {
       const currentIssuedAt = Number(host?.dataset.operationIssuedAt || 0);
       if (host?.dataset.operationToken !== config.token && currentIssuedAt > issuedAt(config.token)) {
         return { visible: false, stale: true };
       }
+      if (config.state !== "loading") closeToken();
       removeHost("", true);
       host = document.createElement("div");
       host.id = hostId;
@@ -1014,6 +1025,7 @@ function operationUiExpression(action, token, state = "loading", message = "") {
     if (!host || host.dataset.operationToken !== config.token) {
       return { visible: false, stale: true };
     }
+    if (config.state !== "loading") closeToken();
     const registry = window[registryKey];
     clearTimer(registry?.terminalTimer);
     clearTimer(registry?.expiryTimer);
@@ -1351,13 +1363,13 @@ async function runFinishOperation(options) {
   const connected = await connectCodexTargets(options.port, options.timeoutMs);
   let shown = false;
   try {
-    const results = await Promise.all(connected.map(({ session }) => presentOperationUi(
-      session,
-      options.operationToken,
-      options.operationUiState,
-      options.operationMessage,
-      Math.max(250, Math.floor(options.timeoutMs / 2)),
-    )));
+    const results = await Promise.all(connected.map(({ session }) =>
+      options.operationUiState === "success"
+        ? bestEffortOperationUi(session, "hide", options.operationToken, "loading", "",
+          Math.max(250, Math.floor(options.timeoutMs / 2)))
+        : presentOperationUi(session, options.operationToken, options.operationUiState,
+          options.operationMessage, Math.max(250, Math.floor(options.timeoutMs / 2))),
+    ));
     shown = results.some(Boolean);
   } finally {
     for (const { session } of connected) session.close();
@@ -1438,13 +1450,10 @@ async function runOneShot(options) {
       results.push({ targetId: target.id, markers: probe?.markers, result });
       if (operationToken) {
         const passed = options.mode === "remove" ? result === true : result?.pass;
-        await presentOperationUi(
-          session,
-          operationToken,
-          passed ? "success" : "error",
-          passed
-            ? options.mode === "remove" ? "皮肤已暂停" : `已应用「${loaded.theme.name}」`
-            : options.mode === "remove" ? "暂停校验失败" : "显示校验失败",
+        if (passed) await bestEffortOperationUi(session, "hide", operationToken, "loading", "");
+        else await presentOperationUi(
+          session, operationToken, "error",
+          options.mode === "remove" ? "暂停校验失败" : "显示校验失败",
         );
       }
 
@@ -1649,13 +1658,16 @@ async function watchOperationState(statePath, onState) {
   const basename = path.basename(statePath);
   let watcher = null;
   let readTimer = null;
+  let auditTimer = null;
   let readChain = Promise.resolve();
   let closed = false;
   let lastSnapshotKey = "";
 
   const readLatest = async () => {
+    if (closed) return;
     try {
       const operation = await readOperationState(statePath);
+      if (closed) return;
       if (!/^\d{1,12}:\d{13}:\d{1,8}$/.test(operation.token)) return;
       const snapshotKey = `${operation.token}:${operation.status}:${operation.updatedAt}`;
       if (snapshotKey === lastSnapshotKey) return;
@@ -1691,10 +1703,13 @@ async function watchOperationState(statePath, onState) {
 
   readChain = readChain.then(readLatest);
   await readChain;
+  auditTimer = setInterval(scheduleRead, 1000);
+  auditTimer.unref?.();
 
   return () => {
     closed = true;
     if (readTimer) clearTimeout(readTimer);
+    if (auditTimer) clearInterval(auditTimer);
     watcher?.close();
   };
 }
@@ -1714,12 +1729,23 @@ async function runWatch(options) {
   let discoveryOutageSince = 0;
   let operationSignalChain = Promise.resolve();
   let activeOperation = null;
+  let latestOperation = null;
   let pauseRecovery = null;
   let controlOnly = false;
   let mutationEpoch = 0;
   let activeTargetSetups = 0;
   const targetSetupWaiters = new Set();
   let wakeControlWait = null;
+  const settleExternalProgress = async (record) => {
+    const terminal = latestOperation?.token === record.operationToken ? latestOperation : null;
+    if (terminal?.status === "failed" || terminal?.status === "cancelled") {
+      await presentOperationUi(record.session, record.operationToken,
+        terminal.status === "failed" ? "error" : "cancelled",
+        terminal.message || "操作已完成");
+    } else {
+      await bestEffortOperationUi(record.session, "hide", record.operationToken, "loading", "");
+    }
+  };
   const wakeControlLoop = () => {
     const wake = wakeControlWait;
     wakeControlWait = null;
@@ -1846,7 +1872,7 @@ async function runWatch(options) {
     wakeControlLoop();
   };
 
-  const refreshPayload = async (generation = refreshGeneration) => {
+  const refreshPayload = async (generation = refreshGeneration, originatingOperation = activeOperation) => {
     const refreshEpoch = mutationEpoch;
     const superseded = () => !activeOperation && generation !== refreshGeneration;
     let next;
@@ -1855,7 +1881,7 @@ async function runWatch(options) {
     } catch (error) {
       await Promise.all([...sessions.values()].map(async (record) => {
         if (record.session.closed) return;
-        const externalOperation = activeOperation;
+        const externalOperation = activeOperation ?? originatingOperation;
         const operationToken = externalOperation?.token ?? nextOperationToken();
         record.operationToken = operationToken;
         record.operationExternal = Boolean(externalOperation);
@@ -1881,7 +1907,7 @@ async function runWatch(options) {
       if (session.closed) continue;
       if (superseded()) break;
       if (record.appliedRevision === next.revision) continue;
-      const externalOperation = activeOperation;
+      const externalOperation = activeOperation ?? originatingOperation;
       const operationToken = externalOperation?.token ?? nextOperationToken();
       record.operationToken = operationToken;
       record.operationExternal = Boolean(externalOperation);
@@ -1938,11 +1964,12 @@ async function runWatch(options) {
 
   const queuePayloadRefresh = ({ staticChanged = false } = {}) => {
     const generation = ++refreshGeneration;
+    const originatingOperation = activeOperation;
     if (staticChanged) invalidateStaticPayloadAssets();
     if (reloadTimer) clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      reloadChain = reloadChain.then(() => refreshPayload(generation)).catch((error) => {
+      reloadChain = reloadChain.then(() => refreshPayload(generation, originatingOperation)).catch((error) => {
         console.error(`[dream-skin] theme reload failed: ${error.message}`);
       });
     }, 45);
@@ -1950,6 +1977,7 @@ async function runWatch(options) {
   const closePayloadWatchers = watchPayloadSources(options.themeDir, queuePayloadRefresh);
   const closeOperationWatcher = await watchOperationState(options.operationState, (operation) => {
     operationSignalChain = operationSignalChain.then(async () => {
+      latestOperation = operation;
       const previousOperation = activeOperation?.token === operation.token ? activeOperation : null;
       const busy = isFreshBusyOperation(operation);
       if (pauseRecovery && pauseRecovery.token !== operation.token) pauseRecovery = null;
@@ -1981,11 +2009,19 @@ async function runWatch(options) {
           );
           return;
         }
-        if (record.operationToken !== operation.token) return;
         const state = operation.status === "failed" ? "error"
           : operation.status === "cancelled" ? "cancelled"
             : operation.status === "success" || operation.status === "paused" ? "success" : null;
         if (!state) return;
+        if (state === "success") {
+          await bestEffortOperationUi(record.session, "hide", operation.token, "loading", "");
+          return;
+        }
+        if (record.operationToken !== operation.token) {
+          await bestEffortOperationUi(record.session, "update", operation.token, state,
+            operation.message || (state === "error" ? "操作失败，请重试" : "操作已完成"));
+          return;
+        }
         await presentOperationUi(
           record.session,
           operation.token,
@@ -2223,6 +2259,8 @@ async function runWatch(options) {
             await presentOperationUi(
               session, record.operationToken, "success", `已应用「${current.theme.name}」`,
             );
+          } else if (activeOperation?.token !== record.operationToken) {
+            await settleExternalProgress(record);
           }
           console.log(`[dream-skin] injected verified ChatGPT target ${target.id}`);
         } catch (error) {
@@ -2242,6 +2280,8 @@ async function runWatch(options) {
               await presentOperationUi(
                 session, record.operationToken, "error", "应用失败，未通过显示校验",
               );
+            } else {
+              await settleExternalProgress(record);
             }
           }
           if (record) await removeEarly(record);
