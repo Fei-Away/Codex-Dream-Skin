@@ -2,6 +2,8 @@
 
 ## 1.5.26
 
+- 修复换肤完成后迟到的加载更新重开提示或状态通知遗漏导致提示残留的问题，保留原操作标识与失败、取消反馈（[#494](https://github.com/Fei-Away/Codex-Dream-Skin/pull/494)，感谢 @pretendhigh 的 #440）。
+- 修复选中文字操作条和注释输入卡片透出后方正文的问题，保留原生选区与输入（[#493](https://github.com/Fei-Away/Codex-Dream-Skin/pull/493)，感谢 @X-Immortal 的 #465）。
 - 新增“主题 → 外观设置…”原生编辑器，支持侧栏、会话、输入框及焦点状态的区域透明度、七套玻璃预设、小数输入、实时预览与按主题保存的命名方案；打开时保留原设置，取消撤销本次预览（[#483](https://github.com/Fei-Away/Codex-Dream-Skin/pull/483)，感谢 @pretendhigh 在 #434、#474 中的贡献）。
 - 诊断 DOM 采集仅保留登记的结构信息，写入前移除任意属性、ID、类名哈希、私人路由及错误内容（[#492](https://github.com/Fei-Away/Codex-Dream-Skin/pull/492)）。
 - 在解析本地 CDP 发现响应前限制读取大小、目标数量和字段长度，拒绝损坏或重定向响应，保留现有身份验证（[#280](https://github.com/Fei-Away/Codex-Dream-Skin/issues/280)，JavaScript 注入器部分）。
@@ -55,9 +57,6 @@
 - 发布候选：取消退出保护（#398 / #402）、原生字体保留（#399 / #403）、首页圆角（#394 / #396，感谢 @chenzhaoxuan0 与实测者 @GreenLv）、更新限流回退（#401，感谢 @guoqunabc），以及此前未发布的 watcher 退避与更新版本来源修复（#387）。完整说明见 [v1.5.17 发布说明](../docs/releases/v1.5.17.md)。
 
 ## Unreleased
-
-- 修复换肤已完成后加载提示被迟到更新重新打开或持续残留的问题，保留后台刷新、冷启动与完成反馈之间的同一操作标识，并补偿遗漏的状态文件通知（[#440](https://github.com/Fei-Away/Codex-Dream-Skin/pull/440)，感谢 @pretendhigh）。
-- 修复选中文字操作条和注释输入卡片透出后方正文、影响阅读的问题；保留主题配色、选区操作和注释输入行为（[#465](https://github.com/Fei-Away/Codex-Dream-Skin/pull/465)，感谢 @X-Immortal）。
 
 ### 新增
 
