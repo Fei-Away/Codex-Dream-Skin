@@ -11,7 +11,7 @@ const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
 const overrides = `
 record() { printf '%s\\n' "$*" >> "$FIXTURE_EVENTS"; }
-new_operation_token() { printf '123:1234567890123:1\\n'; }
+new_operation_token() { printf '%s:1234567890123:1\\n' "$$"; }
 discover_codex_app() { CODEX_BUNDLE="$HOME/ChatGPT.app"; record discover; }
 require_signed_node_runtime() { NODE="$FIXTURE_NODE"; record runtime; }
 ensure_node_runtime() { require_signed_node_runtime; }
@@ -23,9 +23,9 @@ codex_is_running() {
 }
 codex_main_pids() { printf '12345\\n'; }
 state_field() { case "$1" in port) printf '9341\\n';; session) printf 'active\\n';; esac; }
-write_operation_state() { record "operation $1"; }
+write_operation_state() { record "operation $1"; record "operation-token $1 \${3:-}"; }
 begin_client_operation() { record begin; }
-finish_client_operation() { record "finish $2"; }
+finish_client_operation() { record "finish $2"; record "finish-token $4"; }
 release_codex_launchd_job() { record release-launchd; }
 stop_recorded_injector() { record stop-injector; }
 sync_appearance_pin() { record config; }
@@ -78,7 +78,25 @@ case "$kind" in
     ;;
   sleep) :;;
   open) record activate;;
-  node) record "injector $*";;
+  stat)
+    [ "$1" = -f ] || exit 99
+    exec "$FIXTURE_REAL_NODE" -e '
+      const metadata = require("node:fs").statSync(process.argv[2]);
+      const format = process.argv[1];
+      if (format !== "%z" && format !== "%m") process.exit(99);
+      console.log(format === "%z" ? metadata.size : Math.floor(metadata.mtimeMs / 1000));
+    ' "$2" "$3"
+    ;;
+  node)
+    if [[ "$1" == */stage-theme.mjs ]]; then
+      cp "$2/"* "$3/"
+      printf '{"image":"image.png","contentFingerprint":"%064d"}\\n' 0
+    elif [ "$1" = -e ]; then
+      exec "$FIXTURE_REAL_NODE" "$@"
+    else
+      record "injector $*"
+    fi
+    ;;
   *) printf 'Unexpected native fixture call: %s\\n' "$kind" >&2; exit 99;;
 esac
 `;
@@ -95,6 +113,12 @@ async function runFixture(t, mode, entry = "apply-from-menubar-macos.sh", args =
   await fs.writeFile(eventsPath, "");
   const initialState = '{"session":"active","appliedThemeId":"original"}\n';
   await fs.writeFile(path.join(stateRoot, "state.json"), initialState);
+  if (entry === "switch-theme-macos.sh") {
+    const themeRoot = path.join(stateRoot, "themes", "fixture");
+    await fs.mkdir(themeRoot, { recursive: true });
+    await fs.writeFile(path.join(themeRoot, "theme.json"), JSON.stringify({ id: "fixture", name: "Fixture", image: "image.png" }));
+    await fs.writeFile(path.join(themeRoot, "image.png"), "fixture");
+  }
   if (mode !== "cold") await fs.writeFile(path.join(fixtureHome, "running"), "");
   const nativePath = path.join(root, "native");
   await fs.writeFile(nativePath, nativeStub, { mode: 0o700 });
@@ -102,11 +126,12 @@ async function runFixture(t, mode, entry = "apply-from-menubar-macos.sh", args =
   await fs.writeFile(nodePath, `#!/bin/bash\nexec ${quote(nativePath)} node "$@"\n`, { mode: 0o700 });
   // Only the disposable copies replace native effects. Production control flow
   // and the actual quit helper run unchanged, without contacting a real app.
-  for (const name of ["common-macos.sh", "start-dream-skin-macos.sh", "apply-from-menubar-macos.sh", "localization-macos.sh"]) {
+  for (const name of ["common-macos.sh", "start-dream-skin-macos.sh", "switch-theme-macos.sh", "theme-switch-lock-macos.sh", "apply-from-menubar-macos.sh", "localization-macos.sh"]) {
     let source = await fs.readFile(path.join(scripts, name), "utf8");
     for (const [command, kind] of [
       ["/usr/bin/osascript", "osascript"], ["/usr/bin/pgrep", "pgrep"],
       ["/bin/kill", "kill"], ["/bin/sleep", "sleep"], ["/usr/bin/open", "open"],
+      ["/usr/bin/stat", "stat"],
     ]) source = source.replaceAll(command, `${quote(nativePath)} ${kind}`);
     if (name === "common-macos.sh") source += overrides;
     await fs.writeFile(path.join(engine, name), source, { mode: 0o700 });
@@ -115,7 +140,7 @@ async function runFixture(t, mode, entry = "apply-from-menubar-macos.sh", args =
     "#!/bin/bash\nprintf 'session=active\\ntheme=Original\\nport=9341\\n'\n", { mode: 0o700 });
   const result = spawnSync("/bin/bash", [path.join(engine, entry), ...args], {
     env: { ...process.env, HOME: fixtureHome, DREAMSKIN_LANG: "en", FIXTURE_MODE: mode,
-      FIXTURE_EVENTS: eventsPath, FIXTURE_NODE: nodePath },
+      FIXTURE_EVENTS: eventsPath, FIXTURE_NODE: nodePath, FIXTURE_REAL_NODE: process.execPath },
     // Leave room for concurrent compiler tests; production deadlines are mocked.
     encoding: "utf8", timeout: 20000,
   });
@@ -189,6 +214,40 @@ test("cold launch needs no restart consent or quit request", async (t) => {
   assert.ok(!result.events.includes("official-quit"));
   assert.ok(result.events.includes("launch"));
   assert.ok(result.events.includes("operation success"));
+  assert.ok(result.events.includes("finish success"));
+});
+
+test("cold start reuses the caller operation token through completion", async (context) => {
+  const suppliedToken = "456:1234567890123:7";
+  const result = await runFixture(context, "cold", "start-dream-skin-macos.sh", ["--operation-token", suppliedToken]);
+  assert.equal(result.status, 0, result.stderr + result.log);
+  assert.ok(result.events.includes(`finish-token ${suppliedToken}`));
+});
+
+test("cold start rejects invalid operation tokens before launch", async (context) => {
+  const result = await runFixture(context, "cold", "start-dream-skin-macos.sh", ["--operation-token", "invalid"]);
+  assert.equal(result.status, 1, result.stderr + result.log);
+  assert.ok(!result.events.includes("launch"));
+  assert.ok(!result.events.includes("operation applying"));
+});
+
+test("theme switch cold fallback completes the original operation token", async (context) => {
+  const result = await runFixture(context, "cold", "switch-theme-macos.sh", ["--id", "fixture"]);
+  assert.equal(result.status, 0, result.stderr + result.log);
+  const operations = result.events.filter((event) => event.startsWith("operation-token "));
+  const tokens = operations.map((event) => event.split(" ")[2]);
+  assert.equal(new Set(tokens).size, 1, operations.join(", "));
+  assert.ok(operations.some((event) => event.startsWith("operation-token success ")));
+  assert.ok(result.events.includes(`finish-token ${tokens[0]}`));
+});
+
+test("hot theme switch finishes progress after exact renderer verification", async (context) => {
+  const result = await runFixture(context, "hot", "switch-theme-macos.sh", ["--id", "fixture"]);
+  assert.equal(result.status, 0, result.stderr + result.log);
+  const verify = result.events.findIndex((event) => event.startsWith("injector ") && event.includes(" --verify "));
+  const finish = result.events.indexOf("finish success");
+  assert.ok(verify >= 0 && finish > verify, result.events.join(", "));
+  assert.ok(!result.events.includes("launch"));
 });
 
 test("explicit CLI restart consent still respects official quit cancellation", async (t) => {
