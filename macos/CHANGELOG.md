@@ -54,6 +54,7 @@
 ## Unreleased
 
 - 修复换肤已完成后加载提示被迟到更新重新打开或持续残留的问题，保留后台刷新、冷启动与完成反馈之间的同一操作标识，并补偿遗漏的状态文件通知（[#440](https://github.com/Fei-Away/Codex-Dream-Skin/pull/440)，感谢 @pretendhigh）。
+- 修复选中文字操作条和注释输入卡片透出后方正文、影响阅读的问题；保留主题配色、选区操作和注释输入行为（[#465](https://github.com/Fei-Away/Codex-Dream-Skin/pull/465)，感谢 @X-Immortal）。
 
 ### 新增
 
