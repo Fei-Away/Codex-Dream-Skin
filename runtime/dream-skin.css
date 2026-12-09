@@ -1967,7 +1967,7 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     --ds-user-surface-alpha: var(--ds-menu-override-alpha);
   }
   html[data-dream-skin="active"][data-dream-appearance~="menu-blur"]
-    :is([role="menu"], [data-ds-part="dialog"], [data-radix-popper-content-wrapper] > [role="listbox"],
+    :where([role="menu"], [data-ds-part="dialog"], [data-radix-popper-content-wrapper] > [role="listbox"],
       [data-composer-overlay-floating-ui="true"] > :has(> [data-mention-list-scroll-area]),
       [role="dialog"].unified-search-dialog :is([cmdk-root], [data-cmdk-root]),
       [data-tooltip-keyboard-navigation="true"][data-interactive="true"]:is(:has(> .w-90.rounded-xl > .h-toolbar), [aria-label^="https://" i], [aria-label^="http://" i]),
