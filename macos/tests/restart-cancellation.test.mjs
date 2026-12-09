@@ -78,6 +78,15 @@ case "$kind" in
     ;;
   sleep) :;;
   open) record activate;;
+  stat)
+    [ "$1" = -f ] || exit 99
+    exec "$FIXTURE_REAL_NODE" -e '
+      const metadata = require("node:fs").statSync(process.argv[2]);
+      const format = process.argv[1];
+      if (format !== "%z" && format !== "%m") process.exit(99);
+      console.log(format === "%z" ? metadata.size : Math.floor(metadata.mtimeMs / 1000));
+    ' "$2" "$3"
+    ;;
   node)
     if [[ "$1" == */stage-theme.mjs ]]; then
       cp "$2/"* "$3/"
@@ -122,6 +131,7 @@ async function runFixture(t, mode, entry = "apply-from-menubar-macos.sh", args =
     for (const [command, kind] of [
       ["/usr/bin/osascript", "osascript"], ["/usr/bin/pgrep", "pgrep"],
       ["/bin/kill", "kill"], ["/bin/sleep", "sleep"], ["/usr/bin/open", "open"],
+      ["/usr/bin/stat", "stat"],
     ]) source = source.replaceAll(command, `${quote(nativePath)} ${kind}`);
     if (name === "common-macos.sh") source += overrides;
     await fs.writeFile(path.join(engine, name), source, { mode: 0o700 });
