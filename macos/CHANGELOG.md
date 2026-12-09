@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 修复设置区域菜单模糊后会话预览卡片再次偏到窗口左上角的问题；保留原生定位、卡片模糊和主题透明度（[#469](https://github.com/Fei-Away/Codex-Dream-Skin/issues/469)）。
 - 修复 macOS 将正在运行的 ChatGPT / Codex 误报为已关闭、菜单错误提示冷启动的问题；统一按完整主程序路径显示运行状态，保留原有重启确认与会话身份校验（[#274](https://github.com/Fei-Away/Codex-Dream-Skin/pull/274)，感谢 @Es1lama）。
 - 在解析本地 CDP 发现响应前限制读取大小、目标数量和字段长度，拒绝损坏或重定向响应，保留现有身份验证（[#280](https://github.com/Fei-Away/Codex-Dream-Skin/issues/280)，JavaScript 注入器部分）。
 - 修复附件移除按钮被主题覆盖原生实色配色、悬停时对比度下降的问题，保留原生焦点与点击行为（[#468](https://github.com/Fei-Away/Codex-Dream-Skin/pull/468)，感谢 @X-Immortal）。

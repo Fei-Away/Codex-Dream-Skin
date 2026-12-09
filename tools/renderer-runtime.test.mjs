@@ -638,6 +638,13 @@ export async function runRendererRuntimeTest(assetRoot) {
     "Only the selected-text annotation editor's isolated painted card needs an opaque readability surface");
   assert.equal(annotationSurface[2].trim(), 'background-color: rgb(var(--ds-panel-2-rgb)) !important;',
     "The annotation card must use the theme palette without altering layout, focus, opacity or anchored-dialog ownership");
+  const menuBlur = popupRules.find((rule) => /backdrop-filter:\s*var\(--ds-menu-override-blur\)/.test(rule[2]));
+  assert.ok(menuBlur && menuBlur[1].replace(/\s+/g, " ").trim().startsWith('html[data-dream-skin="active"][data-dream-appearance~="menu-blur"] :where('),
+    "Regional menu blur must not borrow popup specificity and override the anchored/search host resets");
+  assert.ok(menuBlur[1].includes('[data-ds-part="dialog"][popover] > [data-anchor-positioning]'),
+    "Regional blur must still reach the painted anchored card without moving the public dialog part");
+  assert.match(css, /\[data-dream-appearance~="menu-blur"\] \[data-ds-part="dialog"\]\[popover\]:has\(> \[data-anchor-positioning\]\),\s*html\[data-dream-skin="active"\]\[data-dream-appearance~="menu-blur"\] \[role="dialog"\]\.unified-search-dialog\s*\{\s*backdrop-filter: none !important;/,
+    "Regional blur must leave both positioning hosts unfiltered while their painted children retain blur");
   const popupText = popupRules.find((rule) => rule[1].includes('[data-composer-overlay-floating-ui="true"]')
     && rule[1].includes('[data-dream-upload-alpha="true"]')
     && /--color-codex-description:\s*var\(--ds-text\)/.test(rule[2]));
