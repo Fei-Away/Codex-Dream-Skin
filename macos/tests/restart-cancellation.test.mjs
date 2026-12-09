@@ -63,6 +63,7 @@ case "$kind" in
         [ "$FIXTURE_MODE" != restart-cancel ]
       else
         record apply-confirm
+        if [[ "$*" == *'Open ChatGPT and apply'* ]]; then record open-prompt; else record live-prompt; fi
         [ "$FIXTURE_MODE" != apply-cancel ]
       fi
     elif [[ "$source" == *'display alert'* ]]; then
@@ -137,7 +138,7 @@ async function runFixture(t, mode, entry = "apply-from-menubar-macos.sh", args =
     await fs.writeFile(path.join(engine, name), source, { mode: 0o700 });
   }
   await fs.writeFile(path.join(engine, "status-dream-skin-macos.sh"),
-    "#!/bin/bash\nprintf 'session=active\\ntheme=Original\\nport=9341\\n'\n", { mode: 0o700 });
+    `#!/bin/bash\nprintf 'session=active\\ntheme=Original\\nport=9341\\ncodex=${mode === "cold" ? "false" : "true"}\\n'\n`, { mode: 0o700 });
   const result = spawnSync("/bin/bash", [path.join(engine, entry), ...args], {
     env: { ...process.env, HOME: fixtureHome, DREAMSKIN_LANG: "en", FIXTURE_MODE: mode,
       FIXTURE_EVENTS: eventsPath, FIXTURE_NODE: nodePath, FIXTURE_REAL_NODE: process.execPath },
@@ -170,6 +171,8 @@ for (const mode of ["apply-cancel", "restart-cancel", "official-cancel"]) {
     assert.ok(!result.events.includes("alert"));
     assert.match(result.log, /Cancelled; the previous skin is unchanged/);
     if (mode === "apply-cancel") assert.ok(!result.events.includes("hot-reapply"));
+    assert.ok(result.events.includes("live-prompt"));
+    assert.ok(!result.events.includes("open-prompt"));
     if (mode === "restart-cancel") assert.ok(!result.events.includes("official-quit"));
     if (mode === "official-cancel") assert.ok(result.events.includes("official-quit"));
   });
@@ -204,7 +207,7 @@ test("menu restart follows separate consent, confirmed exit and renderer verific
 test("successful live apply does not request restart", async (t) => {
   const result = await runFixture(t, "hot");
   assert.equal(result.status, 0, result.stderr + result.log);
-  assert.deepEqual(result.events, ["apply-confirm", "hot-reapply"]);
+  assert.deepEqual(result.events, ["apply-confirm", "live-prompt", "hot-reapply"]);
 });
 
 test("cold launch needs no restart consent or quit request", async (t) => {
