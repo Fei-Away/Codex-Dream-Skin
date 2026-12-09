@@ -690,6 +690,11 @@ export async function runRendererRuntimeTest(assetRoot) {
   );
   assert.match(
     css,
+    /html\[data-dream-skin="active"\]\[data-dream-art-wide="true"\]:not\(\[data-dream-task-mode="off"\]\)\s+\.thread-scroll-container \.pointer-events-none\.sticky\.bottom-0 > \[class\*="_fade_"\]\.pointer-events-none\.absolute\.from-surface:empty\s*\{\s*background:\s*transparent\s*!important;\s*\}/,
+    "The CSS Module composer fade must clear only an empty, inert bottom decoration while preserving layout and controls.",
+  );
+  assert.match(
+    css,
     /\[data-markdown-table="true"\][\s\S]{0,220}margin-inline:\s*0\s*!important/,
     "Markdown wide tables must remain aligned with the themed message body.",
   );
