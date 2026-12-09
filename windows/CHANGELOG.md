@@ -53,6 +53,8 @@
 
 ## Unreleased
 
+- 修复选中文字操作条和注释输入卡片透出后方正文、影响阅读的问题；保留主题配色、选区操作和注释输入行为（[#465](https://github.com/Fei-Away/Codex-Dream-Skin/pull/465)，感谢 @X-Immortal）。
+
 ### 新增
 
 - 托盘新增 System / English / 中文语言选择，选择会持久保存，并覆盖状态、主题操作、更新、恢复/卸载和一键换肤流程；System 会根据系统 UI 语言自动选择中文或英文（#351）。
