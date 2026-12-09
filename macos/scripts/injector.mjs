@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { fetchCdpJson } from "../assets/cdp-json.mjs";
+import { assessRendererReadiness } from "../assets/renderer-readiness.mjs";
 import { readThemePreferences, validateAppearancePresets, themePreferencesPath } from "../assets/theme-preferences.mjs";
 import { constants as fsConstants, watch as watchFs } from "node:fs";
 import { execFile } from "node:child_process";
@@ -253,41 +254,10 @@ export function classifyNativeWindowError(error) {
 
 export function assessRendererVerification(renderer, nativeWindow, expected) {
   const result = renderer && typeof renderer === "object" ? { ...renderer } : {};
-  const viewportWidth = Number(result.viewport?.width);
-  const viewportHeight = Number(result.viewport?.height);
-  const viewportPass = hasReasonableDimensions(viewportWidth, viewportHeight);
-  const documentVisible = result.documentVisibility === "visible";
-  const settingsRoute = result.scope?.baseState === "settings";
-  const homeRoute = result.scope?.baseState === "home" || result.homeRoute || result.homePresent;
-  const l1ScopePass = result.scope?.level === "L1" &&
-    Array.isArray(result.scope?.missingL1) && result.scope.missingL1.length === 0;
-  const genericStructurePass = l1ScopePass && Boolean(result.genericMain?.visible) &&
-    (Boolean(result.genericInput?.visible) || Boolean(homeRoute && result.homePresent));
-  const l0StructurePass = result.scope?.level === "L0" &&
-    settingsRoute && Boolean(result.settings?.visible);
-  const structurePass = l0StructurePass || (l1ScopePass && (
-    (Boolean(result.shell?.visible) && Boolean(result.sidebar?.visible)) || genericStructurePass
-  ));
-  const nativeWindowPass = nativeWindow?.status === "ready";
-  const fallbackWindowPass = nativeWindow?.status === "unsupported";
-  const windowPass = documentVisible && viewportPass
-    && (nativeWindowPass || fallbackWindowPass);
-  const basePass = result.installed && result.version === expected.skinVersion
-    && result.stylePresent && result.businessClassPollution === 0
-    && structurePass && windowPass && !result.documentOverflow?.x;
-  const payloadPass = (!expected.expectedThemeId || result.themeId === expected.expectedThemeId)
-    && (!expected.expectedRevision || result.revision === expected.expectedRevision);
-  const visibleSuggestionLabels = Array.isArray(result.suggestionLabels)
-    ? result.suggestionLabels.filter((item) => item?.visible) : [];
-  const homeFallbackVisible = Boolean(homeRoute && result.homePresent && result.genericMain?.visible);
-  const homePass = !homeRoute || (
-    result.homePresent && ((result.hero?.visible && result.hero.width >= 280
-      && result.hero.height >= 120) || homeFallbackVisible)
-    && (result.visibleCardCount === 0 || (
-      visibleSuggestionLabels.length >= result.visibleCardCount
-      && result.suggestionLabelColorsMatch
-    ))
-  );
+  const {
+    pass, documentPass: documentVisible, fallbackWindowPass, nativeWindowPass,
+    payloadPass, structurePass, viewportPass, windowPass, homeRoute,
+  } = assessRendererReadiness(result, nativeWindow, expected, "macos");
 
   result.nativeWindow = nativeWindow;
   result.checks = {
@@ -299,7 +269,7 @@ export function assessRendererVerification(renderer, nativeWindow, expected) {
     viewportPass,
     windowPass,
   };
-  result.pass = Boolean(basePass && homePass && payloadPass);
+  result.pass = pass;
   result.expectedThemeId = expected.expectedThemeId;
   result.expectedRevision = expected.expectedRevision;
   result.softNotes = {

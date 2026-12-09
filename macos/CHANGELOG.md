@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- macOS 与 Windows 的渲染就绪判断改用同一共享实现，并以相同场景保护已有平台差异；本次不调整启动、重试或窗口可见性策略（[#277](https://github.com/Fei-Away/Codex-Dream-Skin/issues/277)，第一阶段）。
 - 在解析本地 CDP 发现响应前限制读取大小、目标数量和字段长度，拒绝损坏或重定向响应，保留现有身份验证（[#280](https://github.com/Fei-Away/Codex-Dream-Skin/issues/280)，JavaScript 注入器部分）。
 - 修复附件移除按钮被主题覆盖原生实色配色、悬停时对比度下降的问题，保留原生焦点与点击行为（[#468](https://github.com/Fei-Away/Codex-Dream-Skin/pull/468)，感谢 @X-Immortal）。
 - 限制最终回复中的图片宽块，避免宽图超出主题消息卡片；保留小图尺寸和表格横向滚动（[#463](https://github.com/Fei-Away/Codex-Dream-Skin/pull/463)，感谢 @X-Immortal）。

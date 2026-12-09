@@ -152,6 +152,10 @@ if (Buffer.byteLength(sourceAppearancePresets, "utf8") > 64 * 1024) {
 validateAppearancePresets(JSON.parse(sourceAppearancePresets));
 const outputs = [
   {
+    content: await fs.readFile(path.join(projectRoot, "runtime", "renderer-readiness.mjs"), "utf8"),
+    paths: ["macos/assets/renderer-readiness.mjs", "windows/assets/renderer-readiness.mjs"],
+  },
+  {
     content: sourceAppearancePresets,
     paths: ["macos/assets/appearance-presets.json", "windows/assets/appearance-presets.json"],
   },
