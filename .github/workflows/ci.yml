@@ -3,11 +3,13 @@ name: CI
 on:
   push:
     branches: [main]
-  # Deliberately unfiltered by base branch. With `branches: [main]` a pull
-  # request stacked on another branch ran no checks at all, so a change split
-  # out for separate review also lost its tests and its installer artifact —
-  # which is the one thing a reporter needs in order to verify it.
   pull_request:
+  workflow_dispatch:
+    inputs:
+      build_installers:
+        description: Build DMG and Setup.exe artifacts for native smoke testing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,11 +22,60 @@ jobs:
   static-checks:
     name: Static checks
     runs-on: ubuntu-latest
+    outputs:
+      build_installers: ${{ steps.packages.outputs.build_installers }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
+
+      - name: Decide whether installers are needed
+        id: packages
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REQUEST_INSTALLERS: ${{ inputs.build_installers }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+          function needsInstaller(status, file) {
+            if (/^(?:macos|windows)\/VERSION$/.test(file) ||
+                /^(?:macos\/package\.json|macos\/scripts\/common-macos\.sh|windows\/scripts\/common-windows\.ps1)$/.test(file) ||
+                /^macos\/scripts\/(?:build-|generate-app-icon|prepare-standalone-docs|install-menubar)/.test(file) ||
+                /^tools\/build-/.test(file)) return true;
+            if (/^(?:docs\/|(?:macos|windows)\/(?:tests|references)\/)/.test(file) ||
+                /^(?:(?:macos|windows)\/CHANGELOG\.md|README(?:\.[^/]+)?\.md|AGENTS\.md)$/.test(file)) return false;
+            if (status !== 'M') return true;
+            return !/^(?:runtime\/|tools\/|(?:macos|windows)\/(?:scripts|assets)\/)/.test(file);
+          }
+
+          let build = true;
+          if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+            build = process.env.REQUEST_INSTALLERS === 'true';
+          } else if (['push', 'pull_request'].includes(process.env.GITHUB_EVENT_NAME)) {
+            try {
+              const base = process.env.BASE_SHA || '';
+              if (!/^[a-f0-9]{40}$/.test(base) || /^0+$/.test(base)) throw new Error('No usable base commit');
+              try { git('cat-file', '-e', `${base}^{commit}`); }
+              catch { git('fetch', '--no-tags', '--depth=1', 'origin', base); }
+              const fields = git('diff', '--name-status', '--no-renames', '-z', base, 'HEAD', '--').split('\0');
+              fields.pop();
+              if (fields.length % 2) throw new Error('Unexpected diff format');
+              build = false;
+              for (let changeIndex = 0; changeIndex < fields.length; changeIndex += 2) {
+                if (needsInstaller(fields[changeIndex], fields[changeIndex + 1])) build = true;
+              }
+            } catch {
+              console.log('Change comparison unavailable; building both installers.');
+            }
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `build_installers=${build}\n`);
+          console.log(`Build installers: ${build}`);
+          NODE
 
       - name: Check shell syntax
         shell: bash
@@ -159,6 +210,7 @@ jobs:
 
   windows-tests:
     name: Windows (${{ matrix.name }})
+    needs: static-checks
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -202,7 +254,7 @@ jobs:
         run: ${{ matrix.executable }} -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File .\windows\tests\installer-static.tests.ps1
 
       - name: Install pinned Inno Setup
-        if: matrix.executable == 'powershell.exe'
+        if: needs.static-checks.outputs.build_installers == 'true' && matrix.executable == 'powershell.exe'
         shell: pwsh
         run: |
           $requiredVersion = '6.7.1'
@@ -213,7 +265,7 @@ jobs:
           "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Compile Windows Setup.exe
-        if: matrix.executable == 'powershell.exe'
+        if: needs.static-checks.outputs.build_installers == 'true' && matrix.executable == 'powershell.exe'
         shell: pwsh
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'codex-dream-skin-ci-installer'
@@ -229,13 +281,8 @@ jobs:
           }
           "INSTALLER_PATH=$artifact" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      # The macOS job has always published its DMG, so a macOS fix can be handed
-      # to a reporter straight from the pull request. Windows compiled the
-      # installer purely as a build check and then discarded it, which left every
-      # Windows-only fix unverifiable: the maintainer has no Windows host, and a
-      # reporter cannot test a branch without an installer. Publish it too.
       - name: Upload Setup.exe artifact
-        if: matrix.executable == 'powershell.exe'
+        if: needs.static-checks.outputs.build_installers == 'true' && matrix.executable == 'powershell.exe'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: CodexDreamSkin-setup
@@ -245,6 +292,7 @@ jobs:
 
   macos-tests:
     name: macOS repository regressions
+    needs: static-checks
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -269,11 +317,14 @@ jobs:
         run: swift test --package-path macos/menubar-app
 
       - name: Compile and verify the universal DMG
+        if: needs.static-checks.outputs.build_installers == 'true'
         run: ./macos/scripts/build-dmg.sh --skip-tests
 
       - name: Upload DMG artifact
+        if: needs.static-checks.outputs.build_installers == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: CodexDreamSkin-dmg
           path: macos/release/*.dmg
           retention-days: 7
+          if-no-files-found: error
