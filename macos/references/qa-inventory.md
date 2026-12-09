@@ -34,6 +34,8 @@
 
 ## Release signoff
 
+The following is the normal native signoff path. If macOS GUI tooling is unavailable, use the code-execution alternative in root `AGENTS.md` and `docs/releases/README.md`: execute affected production paths with isolated data, verify the final package/source identity and applicable CI, and record untested native interactions. An unavailable picker or official-app view alone does not block release under that alternative. Do not bypass explicit tool safety refusals or treat known product failures as tooling gaps.
+
 - Run `tests/run-tests.sh` successfully.
 - Install from a clean extracted copy with no global Node.js.
 - Complete install → live verify → reload verify → restore → reinstall.

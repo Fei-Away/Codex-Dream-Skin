@@ -503,7 +503,7 @@ jobs:
           )
           test -s "docs/releases/v${VERSION}.md"
           test -s "docs/releases/v${VERSION}-en.md"
-          cat "docs/releases/v${VERSION}-en.md" > release-notes.md
+          cat "docs/releases/v${VERSION}.md" > release-notes.md
           cat >> release-notes.md <<EOF
 
           ## Downloads and installation / 下载与安装
