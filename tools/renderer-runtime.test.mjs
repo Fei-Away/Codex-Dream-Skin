@@ -430,6 +430,18 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.doesNotMatch(css, /(?:^|[.#\s])(?:codex-dream-skin|dream-skin-home|dream-home|dream-task)(?:[\s.#:{>]|$)|home-suggestion-list-item/);
   assert.match(css, /html\[data-dream-skin="active"\]/);
 
+  assert.match(
+    css,
+    /\.thread-scroll-container\s+:is\(\[data-local-conversation-final-assistant="true"\], \[data-message-author-role="assistant"\]\)\s+:is\(\[class\*="_markdown"\], \[data-markdown-text-style="assistant-message"\]\)\s*\{\s*text-shadow: none !important;\s*\}/,
+    "Assistant Markdown must not inherit the wide wallpaper text glow",
+  );
+
+  assert.match(
+    css,
+    /\.thread-scroll-container \[data-markdown-text-style="assistant-message"\],\s*html\[data-dream-skin="active"\][^{]+\{\s*text-shadow: none !important;/,
+    "Streaming assistant Markdown can sit outside the final reply wrapper",
+  );
+
   const backdropRule = css.match(/html\[data-dream-skin="active"\] \.macos-window-backdrop,\s*html\[data-dream-skin="active"\] \[data-app-shell-surface-backing\]\s*\{([^}]+)\}/);
   assert.ok(backdropRule, "The native macOS backdrop must expose the decoded body wallpaper (#472).");
   assert.match(backdropRule[1], /background:\s*transparent !important/);
