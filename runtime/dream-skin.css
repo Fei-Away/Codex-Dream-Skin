@@ -1244,6 +1244,13 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_SHELL_MAIN__:not(:has(__DREAM_SE
   background-image: none !important;
 }
 
+/* Keep the glyphs in assistant replies crisp over the glass wallpaper. */
+html[data-dream-skin="active"] .thread-scroll-container
+  :is([data-local-conversation-final-assistant="true"], [data-message-author-role="assistant"])
+  __DREAM_SELECTOR_MARKDOWN__ {
+  text-shadow: none !important;
+}
+
 html[data-dream-skin="active"] [data-local-conversation-final-assistant="true"][data-ds-part="message"]
   [data-wide-markdown-block-kind="image"] {
   max-width: 100%;

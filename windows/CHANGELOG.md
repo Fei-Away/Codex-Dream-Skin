@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## 待发布
+
+- 修复宽壁纸模式下助手回复正文和链接的文字阴影导致的光晕，保留卡片的背景模糊。
+
 ## 1.5.26
 
 - 修复选中文字操作条和注释输入卡片透出后方正文的问题，保留原生选区与输入（[#493](https://github.com/Fei-Away/Codex-Dream-Skin/pull/493)，感谢 @X-Immortal 的 #465）。
