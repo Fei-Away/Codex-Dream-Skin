@@ -436,6 +436,12 @@ export async function runRendererRuntimeTest(assetRoot) {
     "Assistant Markdown must not inherit the wide wallpaper text glow",
   );
 
+  assert.match(
+    css,
+    /\.thread-scroll-container \[data-markdown-text-style="assistant-message"\],\s*html\[data-dream-skin="active"\][^{]+\{\s*text-shadow: none !important;/,
+    "Streaming assistant Markdown can sit outside the final reply wrapper",
+  );
+
   const backdropRule = css.match(/html\[data-dream-skin="active"\] \.macos-window-backdrop,\s*html\[data-dream-skin="active"\] \[data-app-shell-surface-backing\]\s*\{([^}]+)\}/);
   assert.ok(backdropRule, "The native macOS backdrop must expose the decoded body wallpaper (#472).");
   assert.match(backdropRule[1], /background:\s*transparent !important/);

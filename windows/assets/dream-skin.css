@@ -1244,7 +1244,8 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background-image: none !important;
 }
 
-/* Keep the glyphs in assistant replies crisp over the glass wallpaper. */
+/* Streaming updates share the assistant Markdown marker but can sit outside the final reply. */
+html[data-dream-skin="active"] .thread-scroll-container [data-markdown-text-style="assistant-message"],
 html[data-dream-skin="active"] .thread-scroll-container
   :is([data-local-conversation-final-assistant="true"], [data-message-author-role="assistant"])
   :is([class*="_markdown"], [data-markdown-text-style="assistant-message"]) {
