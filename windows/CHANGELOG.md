@@ -1,5 +1,12 @@
 # Windows Changelog
 
+## 1.6.0-beta.1 (Pre-release)
+
+- Windows 原生主题管理器升级为 Fluent 风格侧栏主题工作台，对齐 macOS 的壁纸卡片、快速预览、浅/暗色主题切换、ZIP 导入与主题管理体验。
+- 新增内嵌 19 部件 Safe CSS 外观编辑器，支持三态样式调节、纯内存实时预览、未保存草稿保护、SHA-256 冲突校验与原生 Codex 窗口点选拾取 / 点击高亮。
+- 新增内置使用指南、内嵌设置页与校验型后台自动更新（GitHub Releases HTTPS 白名单 + `SHA256SUMS.txt` 校验 + 租约锁定启动安装器）。
+- 完整预发布说明与演示视频见 [v1.6.0-beta.1 发布说明](../docs/releases/v1.6.0-beta.1.md)。
+
 ## 1.5.26
 
 - 修复选中文字操作条和注释输入卡片透出后方正文的问题，保留原生选区与输入（[#493](https://github.com/Fei-Away/Codex-Dream-Skin/pull/493)，感谢 @X-Immortal 的 #465）。

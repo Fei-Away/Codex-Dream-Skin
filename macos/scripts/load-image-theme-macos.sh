@@ -67,6 +67,12 @@ fi
 [ -n "$THEME_NAME" ] || THEME_NAME="$(dreamskin_text default_theme_name)"
 
 theme_id="img-$(/bin/date '+%Y%m%d%H%M%S')-$$"
+lib_dir="$THEMES_ROOT/$theme_id"
+output_dir="$THEME_DIR"
+if [ "$APPLY_NOW" != "true" ]; then
+  output_dir="$lib_dir"
+  /bin/mkdir -p "$output_dir"
+fi
 
 progress() {
   printf '%s\n' "$*" >&2
@@ -83,8 +89,8 @@ ensure_node_runtime
   || fail "Image dimensions are invalid or exceed the safe pixel budget (max 16384 px per side / 50 megapixels)."
 
 image_name="background.jpg"
-temporary="$THEME_DIR/.background.$$.tmp.jpg"
-prepared="$THEME_DIR/$image_name"
+temporary="$output_dir/.background.$$.tmp.jpg"
+prepared="$output_dir/$image_name"
 cleanup_temporary() { /bin/rm -f "$temporary"; }
 trap cleanup_temporary EXIT
 
@@ -108,7 +114,7 @@ PREPARED_BYTES="$(/usr/bin/stat -f '%z' "$temporary")"
 
 theme_args=(
   custom
-  --output-dir "$THEME_DIR"
+  --output-dir "$output_dir"
   --image "$image_name"
   --name "$THEME_NAME"
   --tagline "Make something wonderful."
@@ -120,12 +126,13 @@ theme_args=(
 [ -n "$FOCUS_X" ] && theme_args+=(--focus-x "$FOCUS_X")
 [ -n "$FOCUS_Y" ] && theme_args+=(--focus-y "$FOCUS_Y")
 "$NODE" "$SCRIPT_DIR/write-theme.mjs" "${theme_args[@]}" >/dev/null
-/usr/bin/find "$THEME_DIR" -maxdepth 1 -type f -name 'background.*' ! -name "$image_name" -delete
+/usr/bin/find "$output_dir" -maxdepth 1 -type f -name 'background.*' ! -name "$image_name" -delete
 trap - EXIT
 
-lib_dir="$THEMES_ROOT/$theme_id"
-/bin/mkdir -p "$lib_dir"
-/bin/cp -f "$THEME_DIR/$image_name" "$THEME_DIR/theme.json" "$lib_dir/"
+if [ "$APPLY_NOW" = "true" ]; then
+  /bin/mkdir -p "$lib_dir"
+  /bin/cp -f "$THEME_DIR/$image_name" "$THEME_DIR/theme.json" "$lib_dir/"
+fi
 /bin/chmod 600 "$lib_dir/"* 2>/dev/null || true
 
 dest_lib_img="$IMAGES_DIR/$(/usr/bin/basename "$IMAGE")"

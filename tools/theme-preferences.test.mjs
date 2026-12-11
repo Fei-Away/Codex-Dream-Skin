@@ -46,7 +46,7 @@ try {
   }
   const surfaceKeys = ["composer", "composerFocused", "sidebar", "message", "messageFocused"];
   const colorKeys = ["overlayColor", "textColor", "mutedColor", "composerColor", "menuColor", "accentColor", "caretColor"];
-  const numberLimits = { overlayOpacity: 100, composerBlur: 60, menuBlur: 60, menuTransparency: 100, borderOpacity: 100 };
+  const numberLimits = { overlayOpacity: 100, composerBlur: 60, menuBlur: 60, menuTransparency: 100, borderOpacity: 100, imageFocusX: 100, imageFocusY: 100, imageZoom: 200 };
   const presets = ["author", "hacker-green", "heavy-frost", "night-glaze", "readability-first", "true-color", "purple-mood"];
   for (const value of [0, 37.5, 100]) {
     await accept({ transparency: 60, surfaceTransparency: Object.fromEntries(surfaceKeys.map((key) => [key, value])) });
@@ -54,7 +54,7 @@ try {
   await accept({ surfaceTransparency: { message: 0 } });
   for (const key of colorKeys) await accept({ appearanceOverrides: { [key]: "#aB12Ef" } });
   for (const [key, maximum] of Object.entries(numberLimits)) {
-    for (const value of [0, 0.5, maximum]) await accept({ appearanceOverrides: { [key]: value } });
+    for (const value of key === "imageZoom" ? [100, 150.5, maximum] : [0, 0.5, maximum]) await accept({ appearanceOverrides: { [key]: value } });
   }
   for (const shell of ["auto", "light", "dark"]) await accept({ appearanceOverrides: { shell } });
   for (const appearancePreset of presets) {
@@ -87,7 +87,7 @@ try {
     }
   }
   for (const [key, maximum] of Object.entries(numberLimits)) {
-    for (const bad of [null, true, false, "0", -0.1, maximum + 0.1]) {
+    for (const bad of [null, true, false, "0", -0.1, maximum + 0.1, ...(key === "imageZoom" ? [0, 99.9] : [])]) {
       await reject(document({ appearanceOverrides: { [key]: bad } }), `number ${key}`);
     }
   }

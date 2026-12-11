@@ -26,25 +26,59 @@ normalize_version() {
   local value="$1"
   value="${value#v}"
   value="${value#V}"
-  printf '%s' "$value" | /usr/bin/grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+  printf '%s' "$value" | /usr/bin/grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$' \
     || return 1
   printf '%s\n' "$value"
+}
+
+prerelease_rank() {
+  case "$1" in
+    alpha) printf '0\n' ;;
+    beta) printf '1\n' ;;
+    rc) printf '2\n' ;;
+    "") printf '3\n' ;;
+    *) return 1 ;;
+  esac
 }
 
 version_is_newer() {
   local latest="$1"
   local current="$2"
+  local latest_core="${latest%%-*}"
+  local current_core="${current%%-*}"
+  local latest_pre="" current_pre=""
+  if [ "$latest" != "$latest_core" ]; then latest_pre="${latest#*-}"; fi
+  if [ "$current" != "$current_core" ]; then current_pre="${current#*-}"; fi
   local latest_major latest_minor latest_patch
   local current_major current_minor current_patch
-  IFS=. read -r latest_major latest_minor latest_patch <<< "$latest"
-  IFS=. read -r current_major current_minor current_patch <<< "$current"
+  IFS=. read -r latest_major latest_minor latest_patch <<< "$latest_core"
+  IFS=. read -r current_major current_minor current_patch <<< "$current_core"
   if [ "$latest_major" -ne "$current_major" ]; then
     [ "$latest_major" -gt "$current_major" ]
+    return
   elif [ "$latest_minor" -ne "$current_minor" ]; then
     [ "$latest_minor" -gt "$current_minor" ]
-  else
+    return
+  elif [ "$latest_patch" -ne "$current_patch" ]; then
     [ "$latest_patch" -gt "$current_patch" ]
+    return
   fi
+  local latest_kind="${latest_pre%%.*}"
+  local current_kind="${current_pre%%.*}"
+  local latest_rank current_rank
+  latest_rank="$(prerelease_rank "$latest_kind")"
+  current_rank="$(prerelease_rank "$current_kind")"
+  if [ "$latest_rank" -ne "$current_rank" ]; then
+    [ "$latest_rank" -gt "$current_rank" ]
+    return
+  fi
+  if [ -n "$latest_pre" ] && [ -n "$current_pre" ]; then
+    local latest_num="${latest_pre#*.}"
+    local current_num="${current_pre#*.}"
+    [ "$latest_num" -gt "$current_num" ]
+    return
+  fi
+  return 1
 }
 
 [ -f "$VERSION_PATH" ] || fail "Installed VERSION file is missing: $VERSION_PATH"

@@ -20,6 +20,7 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
       case overlayColor, textColor, mutedColor, composerColor, menuColor, accentColor, caretColor
       case overlayOpacity, composerBlur, menuBlur, menuTransparency, borderOpacity, shell
+      case imageFocusX, imageFocusY, imageZoom
     }
 
     public var overlayColor: String?
@@ -29,6 +30,9 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
     public var menuColor: String?
     public var accentColor: String?
     public var caretColor: String?
+    public var imageFocusX: Double?
+    public var imageFocusY: Double?
+    public var imageZoom: Double?
     public var overlayOpacity: Double?
     public var composerBlur: Double?
     public var menuBlur: Double?
@@ -40,7 +44,11 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
                 composerColor: String? = nil, menuColor: String? = nil, overlayOpacity: Double? = nil,
                 composerBlur: Double? = nil, menuBlur: Double? = nil, accentColor: String? = nil,
                 menuTransparency: Double? = nil, borderOpacity: Double? = nil, shell: AppearanceShell? = nil,
-                caretColor: String? = nil) {
+                caretColor: String? = nil, imageFocusX: Double? = nil,
+                imageFocusY: Double? = nil, imageZoom: Double? = nil) {
+      self.imageFocusX = imageFocusX
+      self.imageFocusY = imageFocusY
+      self.imageZoom = imageZoom
       self.overlayColor = overlayColor
       self.textColor = textColor
       self.mutedColor = mutedColor
@@ -63,7 +71,8 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
     public var isValid: Bool {
       !isEmpty && [overlayColor, textColor, mutedColor, composerColor, menuColor, accentColor, caretColor].compactMap { $0 }
         .allSatisfy { $0.range(of: #"\A#[0-9A-Fa-f]{6}\z"#, options: .regularExpression) != nil }
-        && [overlayOpacity, menuTransparency, borderOpacity].compactMap { $0 }.allSatisfy { (0...100).contains($0) }
+        && [overlayOpacity, menuTransparency, borderOpacity, imageFocusX, imageFocusY].compactMap { $0 }.allSatisfy { (0...100).contains($0) }
+        && imageZoom.map { $0.isFinite && (100...200).contains($0) } != false
         && [composerBlur, menuBlur].compactMap { $0 }.allSatisfy { (0...60).contains($0) }
     }
 
@@ -251,6 +260,15 @@ public struct ThemeTransparencyPreferences: Codable, Equatable {
         return validEntryShape(entry, profile: true)
       }
     }
+  }
+
+  public static func decodeAppearanceEntry(from data: Data) throws -> Entry {
+    guard data.count <= 16_384,
+          let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          validEntryShape(object) else { throw CocoaError(.fileReadCorruptFile) }
+    let entry = try JSONDecoder().decode(Entry.self, from: data)
+    guard entry.isEmpty || entry.isValid else { throw CocoaError(.fileReadCorruptFile) }
+    return entry
   }
 
   public static func read(from url: URL) throws -> Self {

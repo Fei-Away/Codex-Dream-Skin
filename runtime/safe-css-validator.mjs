@@ -7,7 +7,9 @@ const CORE_BACKGROUND_IMAGE_PARTS = new Set(["sidebar", "main", "home"]);
 
 export const SAFE_CSS_PARTS = Object.freeze([
   "root",
+  "nav-rail",
   "sidebar",
+  "sidebar-item",
   "main",
   "header",
   "home",
@@ -15,8 +17,13 @@ export const SAFE_CSS_PARTS = Object.freeze([
   "project-list",
   "thread",
   "message",
+  "code-block",
+  "tool-card",
   "composer",
+  "composer-context",
   "composer-toolbar",
+  "button",
+  "popover",
   "dialog",
 ]);
 

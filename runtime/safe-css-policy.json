@@ -6,7 +6,9 @@
   "maxValueCharacters": 512,
   "parts": [
     "root",
+    "nav-rail",
     "sidebar",
+    "sidebar-item",
     "main",
     "header",
     "home",
@@ -14,8 +16,13 @@
     "project-list",
     "thread",
     "message",
+    "code-block",
+    "tool-card",
     "composer",
+    "composer-context",
     "composer-toolbar",
+    "button",
+    "popover",
     "dialog"
   ],
   "states": [

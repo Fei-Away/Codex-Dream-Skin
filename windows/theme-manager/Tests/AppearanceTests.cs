@@ -61,12 +61,15 @@ internal static class AppearanceTests
             "{\"appearanceOverrides\":{\"accentColor\":\"red\"}}",
         }) InvalidEntry(invalid, "strict entry " + invalid);
 
+        foreach (var invalidComposition in new[] { "{\"imageZoom\":99}", "{\"imageZoom\":201}", "{\"imageFocusX\":-1}", "{\"imageFocusY\":101}", "{\"imageZoom\":\"150\"}" })
+            InvalidEntry("{\"appearanceOverrides\":" + invalidComposition + "}", "invalid wallpaper composition");
+
         var valid = Object("""
             {"active":{"transparency":60,"surfaceTransparency":{"sidebar":0,"message":100,"messageFocused":24.5,"composer":60,"composerFocused":0},
             "transparencyEnabled":false,"followTheme":true,"appearancePreset":"author","appearancePresetEditable":true,
             "appearanceOverrides":{"overlayColor":"#Aa00ff","textColor":"#ffffff","mutedColor":"#c5cbd7","composerColor":"#0d1524",
             "menuColor":"#0d1524","accentColor":"#67DCE7","caretColor":"#96ff00","shell":"auto",
-            "overlayOpacity":0,"composerBlur":60,"menuBlur":0,"menuTransparency":100,"borderOpacity":35.5}}}
+            "overlayOpacity":0,"composerBlur":60,"menuBlur":0,"menuTransparency":100,"borderOpacity":35.5,"imageFocusX":0,"imageFocusY":100,"imageZoom":150.5}}}
             """);
         Write(valid);
         check(JsonNode.DeepEquals(store.ReadPreferences()["themes"], valid), "all local appearance fields round-trip");

@@ -327,7 +327,7 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background-image: var(--ds-task-fade), var(--ds-task-shade), var(--dream-skin-art);
   background-repeat: no-repeat;
   background-position: center, center, var(--ds-art-position);
-  background-size: 100% 100%, 100% 100%, cover;
+  background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover);
   opacity: .78;
 }
 
@@ -338,7 +338,7 @@ html[data-dream-skin="active"][data-dream-shell="light"] main:is(.main-surface, 
 html[data-dream-skin="active"]:is([data-dream-art-wide="true"], [data-dream-art-aspect="wide"], [data-dream-art-aspect="ultrawide"])
   main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):not(:has([role="main"]))::before {
   background-position: center, center, var(--ds-art-position);
-  background-size: 100% 100%, 100% 100%, cover;
+  background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover);
 }
 
 /* Studio's full mode keeps the task artwork at normal strength with only the
@@ -350,7 +350,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art
   height: auto;
   background-image: var(--ds-task-full-veil), var(--dream-skin-art);
   background-position: center, var(--ds-art-position);
-  background-size: 100% 100%, cover;
+  background-size: 100% 100%, var(--ds-art-size, cover);
   opacity: 1;
 }
 
@@ -363,7 +363,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-
 html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"], [data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"])[data-dream-art-wide="true"]:has(main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"])):not(:has(main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) [role="main"])) body {
   background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
   background-position: center, var(--ds-art-position) !important;
-  background-size: 100% 100%, cover !important;
+  background-size: 100% 100%, var(--ds-art-size, cover) !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
@@ -371,7 +371,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-
 html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])[data-dream-art-wide="true"]:has(main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"])):not(:has(main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) [role="main"])) body {
   background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
   background-position: center, var(--ds-art-position) !important;
-  background-size: 100% 100%, cover !important;
+  background-size: 100% 100%, var(--ds-art-size, cover) !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
@@ -471,7 +471,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="banner"], [data-dream-a
   inset: 0 0 auto;
   height: clamp(280px, 46vh, 520px);
   background-position: center top, center top, var(--ds-art-position);
-  background-size: 100% 100%, 100% 100%, cover;
+  background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover);
 }
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="banner"], [data-dream-art-task-mode="banner"]):is([data-dream-art-wide="true"], [data-dream-art-aspect="wide"], [data-dream-art-aspect="ultrawide"])
@@ -479,7 +479,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="banner"], [data-dream-a
   inset: 0;
   height: auto;
   background-position: center, center, var(--ds-art-position);
-  background-size: 100% 100%, 100% 100%, cover;
+  background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover);
 }
 
 html[data-dream-skin="active"]:is([data-dream-task-mode="off"], [data-dream-art-task-mode="off"])
@@ -701,7 +701,7 @@ html[data-dream-skin="active"] [role="main"]:has([data-testid="home-icon"]) > di
   background-image: var(--dream-skin-art) !important;
   background-repeat: no-repeat !important;
   background-position: var(--ds-art-position) !important;
-  background-size: cover !important;
+  background-size: var(--ds-art-size, cover) !important;
   box-shadow: 0 16px 38px rgb(var(--ds-bg-rgb) / .30) !important;
 }
 
@@ -980,7 +980,7 @@ html[data-dream-skin="active"]:not(:has(main:is(.main-surface, [data-app-shell-m
   background-image: var(--ds-task-fade), var(--ds-task-shade), var(--dream-skin-art);
   background-repeat: no-repeat;
   background-position: center, center, var(--ds-art-position);
-  background-size: 100% 100%, 100% 100%, cover;
+  background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover);
   opacity: .78;
 }
 
@@ -1010,7 +1010,7 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:not(:has(main:is(.mai
   body:has([data-ds-part="main"], [data-ds-part="home"]) {
   background-image: var(--dream-skin-art) !important;
   background-position: var(--ds-art-position) !important;
-  background-size: cover !important;
+  background-size: var(--ds-art-size, cover) !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
@@ -1048,7 +1048,7 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:not(:has(main:is(.mai
 html[data-dream-skin="active"][data-dream-art-wide="true"]:has(main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):not([data-app-shell-active-page="false"], [data-app-shell-active-page="false"] *) [role="main"]) body {
   background-image: var(--ds-window-scrim), var(--dream-skin-art) !important;
   background-position: center, var(--ds-art-position) !important;
-  background-size: 100% 100%, cover !important;
+  background-size: 100% 100%, var(--ds-art-size, cover) !important;
   background-repeat: no-repeat !important;
   background-attachment: fixed !important;
 }
@@ -1893,7 +1893,7 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     body:has([data-ds-part="main"], [data-ds-part="home"]) {
     background-image: linear-gradient(var(--ds-wallpaper-overlay), var(--ds-wallpaper-overlay)), var(--dream-skin-art) !important;
     background-position: center, var(--ds-art-position) !important;
-    background-size: 100% 100%, cover !important;
+    background-size: 100% 100%, var(--ds-art-size, cover) !important;
     background-repeat: no-repeat !important;
     background-attachment: fixed, fixed !important;
   }
@@ -1939,7 +1939,7 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     background-image: linear-gradient(var(--ds-composer-frost-tint), var(--ds-composer-frost-tint)),
       linear-gradient(var(--ds-wallpaper-overlay), var(--ds-wallpaper-overlay)), var(--dream-skin-art) !important;
     background-position: center, center, var(--ds-art-position) !important;
-    background-size: 100% 100%, 100% 100%, cover !important;
+    background-size: 100% 100%, 100% 100%, var(--ds-art-size, cover) !important;
     background-repeat: no-repeat !important;
     background-attachment: fixed, fixed, fixed !important;
   }

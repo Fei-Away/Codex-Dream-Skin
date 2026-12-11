@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0-beta.1 (Pre-release)
+
+- 全新 macOS 原生侧栏主题工作台：支持自适应壁纸卡片、Quick Look 预览、内嵌浅/暗色切换、主题详情面板、ZIP 导入与本地图片直接生成主题。
+- 统一 19 部件 Safe CSS 外观编辑器：平铺卡片区分已保存绿勾与未保存草稿黄点，支持 Normal / Hover / Focus 三态、纯内存实时预览、Safe CSS 校验与 SHA-256 冲突保护原子保存。
+- 新增 Codex 窗口内实景拾取（`Tab` 切父级、`⌥+Click` 穿透菜单、`Esc` 退出）与点击部件卡片实时高亮定位。
+- 新增内置使用指南、内嵌设置页与校验型后台自动更新（GitHub Releases HTTPS 白名单 + `SHA256SUMS.txt` + `codesign --verify --deep --strict` + 原子替换回滚）。
+- 完整预发布说明与演示视频见 [v1.6.0-beta.1 发布说明](../docs/releases/v1.6.0-beta.1.md)。
+
 ## 1.5.26
 
 - 修复换肤完成后迟到的加载更新重开提示或状态通知遗漏导致提示残留的问题，保留原操作标识与失败、取消反馈（[#494](https://github.com/Fei-Away/Codex-Dream-Skin/pull/494)，感谢 @pretendhigh 的 #440）。

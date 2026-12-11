@@ -262,9 +262,10 @@ function Write-DreamSkinIcon {
 }
 
 $version = (Read-ReleaseTextFile -Path $versionPath).Trim()
-if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-  throw "windows/VERSION must contain a three-part semantic version: $version"
+if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(?:alpha|beta|rc)\.(0|[1-9][0-9]*))?$') {
+  throw "windows/VERSION must contain a semantic version: $version"
 }
+$numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
 $macosVersion = (Read-ReleaseTextFile -Path $macosVersionPath).Trim()
 $macosPackage = (Read-ReleaseTextFile -Path $macosPackagePath) | ConvertFrom-Json
 if ($macosVersion -cne $version -or "$($macosPackage.version)" -cne $version) {
@@ -411,11 +412,13 @@ try {
     'scripts\injector.mjs',
     'scripts\install-dream-skin.ps1',
     'scripts\localization-windows.ps1',
+    'scripts\native-manager.ps1',
     'scripts\restore-dream-skin.ps1',
     'scripts\start-dream-skin.ps1',
     'scripts\theme-windows.ps1',
     'scripts\tray-dream-skin.ps1',
     'assets\theme-manager\DreamSkin.ThemeManager.exe',
+    'scripts\validate-native-css.mjs',
     'scripts\validate-safe-css-file.mjs',
     'scripts\verify-dream-skin.ps1',
     'runtime\node\node.exe',
@@ -442,6 +445,7 @@ try {
 
   $arguments = @(
     "/DAppVersion=$version",
+    "/DNumericVersion=$numericVersion",
     "/DStageRoot=$stageRoot",
     "/DOutputDir=$OutputDirectory",
     $definitionPath

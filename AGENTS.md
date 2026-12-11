@@ -69,7 +69,7 @@
 ## Git 与发布
 
 - Write all new commit messages in English, including squash/merge commit titles and bodies.
-- 每次发布遵循 [`docs/releases/README.md`](docs/releases/README.md)：版本 PR 必须包含中文 `docs/releases/vX.Y.Z.md` 和完整英文 `docs/releases/vX.Y.Z-en.md`，顶部互链；以用户可感知的新增、修复和升级说明为先，附贡献者与完整变更链接；Release 展示中文正文并保留英文入口，下载信息由工作流追加。
+- 每次发布遵循 [`docs/releases/README.md`](docs/releases/README.md)：GitHub Release 默认使用完整英文正文 `docs/releases/vX.Y.Z-en.md`，顶部提供绑定当前版本的中文翻译链接；中文全文保留在 `docs/releases/vX.Y.Z.md`，两份说明顶部互链。自动发布、手动发布和失败重试均遵循此规则，缺少英文全文时阻止发布，不回退中文正文。以用户可感知的新增、修复和升级说明为先，附贡献者与完整变更链接；下载信息由工作流以英文追加。
 
 - 保留用户现有改动；禁止未经授权的 reset、checkout 丢弃、强推、移动已公开 tag 或覆盖已公开 Release。
 - 功能开发、版本准备和紧急修复使用独立分支；提交只包含当前范围，推送前审查 staged diff。

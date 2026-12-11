@@ -100,15 +100,51 @@ try {
     -not (Test-Path -LiteralPath $payloadNodeLicense -PathType Leaf)) {
     throw 'The installer payload is missing its bundled Node.js runtime. Re-download Setup.exe.'
   }
+  function ConvertTo-DreamSkinBootstrapSemVer {
+    param([Parameter(Mandatory = $true)][string]$Value)
+    if ($Value -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$') {
+      return $null
+    }
+    $preRank = if ($Matches[4]) {
+      switch ($Matches[4]) {
+        'alpha' { 0 }
+        'beta' { 1 }
+        'rc' { 2 }
+      }
+    } else { 3 }
+    $preNum = if ($Matches[5]) { [int]$Matches[5] } else { 0 }
+    return [pscustomobject]@{
+      Major = [int]$Matches[1]
+      Minor = [int]$Matches[2]
+      Patch = [int]$Matches[3]
+      PreRank = $preRank
+      PreNumber = $preNum
+    }
+  }
+
+  function Compare-DreamSkinBootstrapSemVer {
+    param($Left, $Right)
+    foreach ($prop in @('Major', 'Minor', 'Patch', 'PreRank', 'PreNumber')) {
+      if ($Left.$prop -ne $Right.$prop) {
+        return $Left.$prop.CompareTo($Right.$prop)
+      }
+    }
+    return 0
+  }
+
   $payloadVersion = ([System.IO.File]::ReadAllText((Join-Path $payloadRoot 'VERSION'))).Trim()
-  if ($payloadVersion -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+  $payloadSemVer = ConvertTo-DreamSkinBootstrapSemVer -Value $payloadVersion
+  if ($null -eq $payloadSemVer) {
     throw "The installer payload version is invalid: $payloadVersion"
   }
   $installedVersion = if (Test-Path -LiteralPath $engine.Version -PathType Leaf) {
     ([System.IO.File]::ReadAllText($engine.Version)).Trim()
   } else { '' }
-  if ($installedVersion -cmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -and
-    ([version]$installedVersion) -gt ([version]$payloadVersion)) {
+  $installedSemVer = if ($installedVersion) {
+    ConvertTo-DreamSkinBootstrapSemVer -Value $installedVersion
+  } else { $null }
+  if ($null -ne $installedSemVer -and
+    (Compare-DreamSkinBootstrapSemVer -Left $installedSemVer -Right $payloadSemVer) -gt 0) {
     throw "A newer Codex Dream Skin v$installedVersion is already installed. Download that version or newer instead of downgrading to v$payloadVersion."
   }
   $backupExists = Test-Path -LiteralPath (Join-Path $stateRoot 'config.before-dream-skin.toml') -PathType Leaf
@@ -135,11 +171,13 @@ try {
     'scripts\injector.mjs',
     'scripts\install-dream-skin.ps1',
     'scripts\localization-windows.ps1',
+    'scripts\native-manager.ps1',
     'scripts\restore-dream-skin.ps1',
     'scripts\start-dream-skin.ps1',
     'scripts\theme-windows.ps1',
     'assets\theme-manager\DreamSkin.ThemeManager.exe',
     'scripts\tray-dream-skin.ps1',
+    'scripts\validate-native-css.mjs',
     'scripts\validate-safe-css-file.mjs',
     'scripts\verify-dream-skin.ps1',
     'runtime\node\node.exe',
