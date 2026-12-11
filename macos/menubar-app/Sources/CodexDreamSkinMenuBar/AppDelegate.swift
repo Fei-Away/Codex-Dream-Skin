@@ -2434,6 +2434,149 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     operation: String,
     onSuccess: (() -> Void)? = nil
   ) {
+    guard !operationInFlight, !engineInstallInFlight else { return }
+    if engineNeedsInstall() {
+      let supportsCodexRestart = name == "apply-from-menubar-macos.sh" || name == "switch-theme-macos.sh"
+      if !snapshot.codexRunning {
+        upgradeBundledEngineThenRun(
+          scriptName: name,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+      if supportsCodexRestart {
+        let chinese = copy.resolvedLanguage == .chinese
+        let targetVersion = version(at: bundledEngineURL?.appendingPathComponent("VERSION"))?.description ?? appVersion
+        let alert = NSAlert()
+        alert.messageText = chinese
+          ? "需要重启 Codex 以升级底层引擎"
+          : "Restart Codex to upgrade engine"
+        alert.informativeText = chinese
+          ? "当前底层引擎仍为旧版，升级到 v\(targetVersion) 需要先短暂退出 Codex，升级完成后会自动重新打开并应用主题。"
+          : "The installed engine is still on an older version. Upgrading to v\(targetVersion) requires quitting Codex briefly; Dream Skin will reopen it and apply your theme automatically."
+        alert.addButton(withTitle: chinese ? "退出并升级" : "Quit & Upgrade")
+        alert.addButton(withTitle: chinese ? "取消" : "Cancel")
+        activateForUserInteraction()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        quitCodexThenUpgradeAndRun(
+          scriptName: name,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+    }
+    executeInstalledScript(named: name, arguments: arguments, operation: operation, onSuccess: onSuccess)
+  }
+
+  private func quitCodexThenUpgradeAndRun(
+    scriptName: String,
+    arguments: [String],
+    operation: String,
+    onSuccess: (() -> Void)?
+  ) {
+    engineInstallInFlight = true
+    rebuildMenu()
+    let codexApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+    for app in codexApps {
+      app.terminate()
+    }
+    let deadline = Date().addingTimeInterval(8.0)
+    func pollExit() {
+      let alive = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+        .contains { !$0.isTerminated }
+      if !alive {
+        self.engineInstallInFlight = false
+        self.upgradeBundledEngineThenRun(
+          scriptName: scriptName,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+      if Date() >= deadline {
+        self.engineInstallInFlight = false
+        self.rebuildMenu()
+        self.showError(
+          title: self.copy.text(.installFailedTitle),
+          message: self.copy.resolvedLanguage == .chinese
+            ? "等待 Codex 退出超时，请先手动退出 Codex 后重试。"
+            : "Timed out waiting for Codex to quit. Please close Codex manually and try again."
+        )
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        pollExit()
+      }
+    }
+    pollExit()
+  }
+
+  private func upgradeBundledEngineThenRun(
+    scriptName: String,
+    arguments: [String],
+    operation: String,
+    onSuccess: (() -> Void)?
+  ) {
+    guard let bundledVersion = version(at: bundledEngineURL?.appendingPathComponent("VERSION")) else {
+      showError(title: copy.text(.installCorruptTitle), message: copy.text(.installVersionInvalid))
+      return
+    }
+    if let installedVersion = version(at: installedEngineURL.appendingPathComponent("VERSION")),
+       installedVersion > bundledVersion {
+      showError(
+        title: copy.text(.installedNewerTitle),
+        message: copy.format(.installedNewerMessage, installedVersion.description, bundledVersion.description)
+      )
+      return
+    }
+    guard let installScript = bundledScript(named: "install-dream-skin-macos.sh") else {
+      showError(title: copy.text(.installCorruptTitle), message: copy.text(.installMissingEngine))
+      return
+    }
+    engineInstallInFlight = true
+    rebuildMenu()
+    ScriptRunner.run(
+      script: installScript,
+      arguments: ["--no-launchers", "--no-launch"]
+    ) { [weak self] result in
+      guard let self else { return }
+      self.engineInstallInFlight = false
+      self.rebuildMenu()
+      if result.succeeded {
+        self.pendingEngineUpgradeWhenCodexCloses = false
+        self.executeInstalledScript(
+          named: scriptName,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+      } else {
+        if self.engineNeedsInstall(),
+           self.snapshot.codexRunning || result.output.localizedCaseInsensitiveContains("Close Codex") {
+          self.pendingEngineUpgradeWhenCodexCloses = true
+        }
+        self.showError(
+          title: self.copy.text(.installFailedTitle),
+          message: self.conciseOutput(
+            result.output,
+            fallback: self.copy.text(.installFailedMessage)
+          )
+        )
+      }
+    }
+  }
+
+  private func executeInstalledScript(
+    named name: String,
+    arguments: [String] = [],
+    operation: String,
+    onSuccess: (() -> Void)? = nil
+  ) {
     guard !operationInFlight else { return }
     guard let script = installedScript(named: name) else {
       showError(title: copy.text(.missingEngineTitle), message: copy.text(.missingEngineRetryMessage))
