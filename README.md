@@ -57,7 +57,7 @@ Install the official Codex / ChatGPT app once and quit it, then download the pac
 
 No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open Codex Dream Skin for the native theme library; the macOS menu bar and Windows tray keep quick actions available. Updates are manual on stable `v1.5.x` (install the new package over the existing one and your themes and images are preserved). Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
 
-> **Public Pre-release (`v1.6.0-beta.1`)**: Want to try the new native theme workspace, unified 19-part Safe CSS appearance editor, live in-Codex picker, and verified background auto-updater early? Grab the preview build on the [v1.6.0-beta.1 Pre-release page](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.1) and share feedback in [Issues](https://github.com/Fei-Away/Codex-Dream-Skin/issues).
+> **Public Pre-release (`v1.6.0-beta.2`)**: Want to try the new native theme workspace, unified 19-part Safe CSS appearance editor, live in-Codex picker, and verified background auto-updater early? Grab the preview build on the [v1.6.0-beta.2 Pre-release page](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.2) and share feedback in [Issues](https://github.com/Fei-Away/Codex-Dream-Skin/issues).
 
 ## Theme library & community
 

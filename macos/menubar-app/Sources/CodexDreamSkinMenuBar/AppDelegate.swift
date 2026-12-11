@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   private var statusRefreshRunning = false
   private var operationInFlight = false
   private var engineInstallInFlight = false
+  private var pendingEngineUpgradeWhenCodexCloses = false
   private var themeRecoveryInFlight = false
   private var libraryWindow: ThemeLibraryWindowController?
   private var settingsWindow: ClientSettingsWindowController?
@@ -959,11 +960,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     let chinese = copy.resolvedLanguage == .chinese
     let presets = appearancePresets()
-    let live = snapshot.isReadyForAppearancePreview && snapshot.appliedThemeID == theme.id
+    let initialOfflineReason = appearancePreviewUnavailableReason(for: theme.id, chinese: chinese)
+    let live = initialOfflineReason == nil
     do {
       func makeSession() throws -> NativeAppearanceWorkspaceSession {
+        let offlineReason = self.appearancePreviewUnavailableReason(for: theme.id, chinese: chinese)
         let factory: NativeAppearanceWorkspaceSession.TransportFactory?
-        if let script = installedScript(named: "edit-appearance-macos.sh") {
+        if offlineReason == nil || self.appearanceEngineUnavailableReason(chinese: chinese) == nil,
+           let script = installedScript(named: "edit-appearance-macos.sh") {
           factory = { entry, save, finish in
             InWindowAppearanceSession(script: script, themeID: theme.id, entry: entry,
               language: chinese ? "zh" : "en", nativeControls: true, onSave: save, onFinish: finish)
@@ -974,7 +978,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             guard let self, self.savedThemes().contains(where: { $0.id == theme.id }) else {
               throw ThemeTransparencyPreferences.AppearancePreview.Conflict.preferencesChanged
             }
-          }, makeTransport: factory, livePreviewEnabled: self.snapshot.appearancePreviewUnavailableReason(for: theme.id, chinese: chinese) == nil)
+          }, makeTransport: factory, livePreviewEnabled: offlineReason == nil && factory != nil)
       }
       let session = try makeSession()
       appearanceToolSession = session
@@ -1013,7 +1017,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
       }
       appearanceTool = editor
       editor.onOpenCodex = { [weak self] in self?.openCodexFromAppearanceTool() }
-      editor.updateOfflineContext(snapshot.appearancePreviewUnavailableReason(for: theme.id, chinese: chinese),
+      editor.updateOfflineContext(initialOfflineReason,
                                   canOpenCodex: !snapshot.codexRunning)
       operationInFlight = true
       editor.showToolWindow(.init(themeName: snapshot.themeName,
@@ -1023,7 +1027,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
           self.appearanceToolSession?.end()
           self.appearanceToolSession = next
           return .init(draft: next.initialDraft, profiles: next.initialProfiles,
-                       connectionStatus: self.snapshot.appearancePreviewUnavailableReason(for: theme.id, chinese: chinese) == nil ? .reconnecting : .offline)
+                       connectionStatus: self.appearancePreviewUnavailableReason(for: theme.id, chinese: chinese) == nil ? .reconnecting : .offline)
         }, onClose: { [weak self] _ in
           guard let self else { return }
           self.appearanceToolSession?.end()
@@ -1352,6 +1356,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         self.statusItem.button?.toolTip = "Codex Dream Skin · \(self.copy.statusTitle(session: parsed.session, operation: parsed.operation))"
         self.statusItem.button?.appearsDisabled = parsed.session == "unknown" || parsed.session == "stale"
         self.rebuildMenu()
+        if !parsed.codexRunning,
+           (self.pendingEngineUpgradeWhenCodexCloses || self.engineNeedsInstall()),
+           !self.engineInstallInFlight, !self.operationInFlight, !self.themeRecoveryInFlight, !parsed.busy {
+          self.pendingEngineUpgradeWhenCodexCloses = false
+          self.installBundledEngineIfNeeded(force: false)
+        }
       }
     }
   }
@@ -1359,7 +1369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   private func refreshAppearanceToolConnection() {
     guard let tool = appearanceTool, let workspace = appearanceToolSession,
           let id = appearanceToolThemeID else { return }
-    let reason = snapshot.appearancePreviewUnavailableReason(for: id, chinese: copy.resolvedLanguage == .chinese, previewConnected: workspace.isPreviewConnected || workspace.isPreviewPending)
+    let reason = appearancePreviewUnavailableReason(for: id, chinese: copy.resolvedLanguage == .chinese, previewConnected: workspace.isPreviewConnected || workspace.isPreviewPending)
     workspace.setLivePreviewEnabled(reason == nil)
     tool.updateOfflineContext(reason, canOpenCodex: !snapshot.codexRunning)
     if reason != nil { tool.updateConnectionStatus(.offline) }
@@ -2424,6 +2434,149 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     operation: String,
     onSuccess: (() -> Void)? = nil
   ) {
+    guard !operationInFlight, !engineInstallInFlight else { return }
+    if engineNeedsInstall() {
+      let supportsCodexRestart = name == "apply-from-menubar-macos.sh" || name == "switch-theme-macos.sh"
+      if !snapshot.codexRunning {
+        upgradeBundledEngineThenRun(
+          scriptName: name,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+      if supportsCodexRestart {
+        let chinese = copy.resolvedLanguage == .chinese
+        let targetVersion = version(at: bundledEngineURL?.appendingPathComponent("VERSION"))?.description ?? appVersion
+        let alert = NSAlert()
+        alert.messageText = chinese
+          ? "需要重启 Codex 以升级底层引擎"
+          : "Restart Codex to upgrade engine"
+        alert.informativeText = chinese
+          ? "当前底层引擎仍为旧版，升级到 v\(targetVersion) 需要先短暂退出 Codex，升级完成后会自动重新打开并应用主题。"
+          : "The installed engine is still on an older version. Upgrading to v\(targetVersion) requires quitting Codex briefly; Dream Skin will reopen it and apply your theme automatically."
+        alert.addButton(withTitle: chinese ? "退出并升级" : "Quit & Upgrade")
+        alert.addButton(withTitle: chinese ? "取消" : "Cancel")
+        activateForUserInteraction()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        quitCodexThenUpgradeAndRun(
+          scriptName: name,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+    }
+    executeInstalledScript(named: name, arguments: arguments, operation: operation, onSuccess: onSuccess)
+  }
+
+  private func quitCodexThenUpgradeAndRun(
+    scriptName: String,
+    arguments: [String],
+    operation: String,
+    onSuccess: (() -> Void)?
+  ) {
+    engineInstallInFlight = true
+    rebuildMenu()
+    let codexApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+    for app in codexApps {
+      app.terminate()
+    }
+    let deadline = Date().addingTimeInterval(8.0)
+    func pollExit() {
+      let alive = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+        .contains { !$0.isTerminated }
+      if !alive {
+        self.engineInstallInFlight = false
+        self.upgradeBundledEngineThenRun(
+          scriptName: scriptName,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+        return
+      }
+      if Date() >= deadline {
+        self.engineInstallInFlight = false
+        self.rebuildMenu()
+        self.showError(
+          title: self.copy.text(.installFailedTitle),
+          message: self.copy.resolvedLanguage == .chinese
+            ? "等待 Codex 退出超时，请先手动退出 Codex 后重试。"
+            : "Timed out waiting for Codex to quit. Please close Codex manually and try again."
+        )
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        pollExit()
+      }
+    }
+    pollExit()
+  }
+
+  private func upgradeBundledEngineThenRun(
+    scriptName: String,
+    arguments: [String],
+    operation: String,
+    onSuccess: (() -> Void)?
+  ) {
+    guard let bundledVersion = version(at: bundledEngineURL?.appendingPathComponent("VERSION")) else {
+      showError(title: copy.text(.installCorruptTitle), message: copy.text(.installVersionInvalid))
+      return
+    }
+    if let installedVersion = version(at: installedEngineURL.appendingPathComponent("VERSION")),
+       installedVersion > bundledVersion {
+      showError(
+        title: copy.text(.installedNewerTitle),
+        message: copy.format(.installedNewerMessage, installedVersion.description, bundledVersion.description)
+      )
+      return
+    }
+    guard let installScript = bundledScript(named: "install-dream-skin-macos.sh") else {
+      showError(title: copy.text(.installCorruptTitle), message: copy.text(.installMissingEngine))
+      return
+    }
+    engineInstallInFlight = true
+    rebuildMenu()
+    ScriptRunner.run(
+      script: installScript,
+      arguments: ["--no-launchers", "--no-launch"]
+    ) { [weak self] result in
+      guard let self else { return }
+      self.engineInstallInFlight = false
+      self.rebuildMenu()
+      if result.succeeded {
+        self.pendingEngineUpgradeWhenCodexCloses = false
+        self.executeInstalledScript(
+          named: scriptName,
+          arguments: arguments,
+          operation: operation,
+          onSuccess: onSuccess
+        )
+      } else {
+        if self.engineNeedsInstall(),
+           self.snapshot.codexRunning || result.output.localizedCaseInsensitiveContains("Close Codex") {
+          self.pendingEngineUpgradeWhenCodexCloses = true
+        }
+        self.showError(
+          title: self.copy.text(.installFailedTitle),
+          message: self.conciseOutput(
+            result.output,
+            fallback: self.copy.text(.installFailedMessage)
+          )
+        )
+      }
+    }
+  }
+
+  private func executeInstalledScript(
+    named name: String,
+    arguments: [String] = [],
+    operation: String,
+    onSuccess: (() -> Void)? = nil
+  ) {
     guard !operationInFlight else { return }
     guard let script = installedScript(named: name) else {
       showError(title: copy.text(.missingEngineTitle), message: copy.text(.missingEngineRetryMessage))
@@ -2488,6 +2641,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
       self.engineInstallInFlight = false
       self.rebuildMenu()
       if result.succeeded {
+        self.pendingEngineUpgradeWhenCodexCloses = false
         self.refreshStatus()
         self.recoverInterruptedThemeImports { [weak self] recovered in
           guard let self else { return }
@@ -2498,6 +2652,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
           }
         }
       } else {
+        if self.engineNeedsInstall(),
+           self.snapshot.codexRunning || result.output.localizedCaseInsensitiveContains("Close Codex") {
+          self.pendingEngineUpgradeWhenCodexCloses = true
+        }
         self.pendingCommunityVersionID = nil
         self.showError(
           title: self.copy.text(.installFailedTitle),
@@ -2724,22 +2882,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 }
 
 extension AppDelegate: ThemeAppearanceHost {
+  private func runningEngineSkinVersion() -> SemanticVersion? {
+    let url = stateRootURL.appendingPathComponent("state.json")
+    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+          values.isRegularFile == true,
+          values.isSymbolicLink != true,
+          (values.fileSize ?? 0) <= 65_536,
+          let data = try? Data(contentsOf: url),
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let raw = object["skinVersion"] as? String else {
+      return nil
+    }
+    return SemanticVersion(raw)
+  }
+
+  private func appearanceEngineUnavailableReason(chinese: Bool) -> String? {
+    let bundled = version(at: bundledEngineURL?.appendingPathComponent("VERSION"))
+    let bundledLabel = bundled.map { "v\($0.description)" } ?? "v\(appVersion)"
+    if installedScript(named: "edit-appearance-macos.sh") == nil || engineNeedsInstall() {
+      return chinese
+        ? "底层引擎尚未升级到 \(bundledLabel)（需先退出一次 Codex 完成引擎更新），暂不可实时预览或拾取。你仍可在此离线编辑并保存；退出一次 Codex 后引擎会自动升级，再点击「重新应用」即可启用实时预览。"
+        : "The installed engine has not upgraded to \(bundledLabel) yet (close Codex once to finish updating), so live preview and picking are unavailable. You can still edit and save offline; quit Codex once to auto-upgrade the engine, then click Reapply."
+    }
+    if snapshot.codexRunning, snapshot.session == "active",
+       let bundled,
+       let running = runningEngineSkinVersion(),
+       running < bundled {
+      return chinese
+        ? "Codex 当前仍挂载旧版引擎（v\(running.description)），暂不可实时预览或拾取。你仍可在此离线编辑并保存；点击「重新应用」刷新到 \(bundledLabel) 后即可启用实时预览。"
+        : "Codex is still running an older injected engine (v\(running.description)). You can still edit and save offline; click Reapply to refresh to \(bundledLabel) for live preview and picking."
+    }
+    return nil
+  }
+
+  private func appearancePreviewUnavailableReason(for editingThemeID: String, chinese: Bool, previewConnected: Bool = false) -> String? {
+    if let engineReason = appearanceEngineUnavailableReason(chinese: chinese) {
+      return engineReason
+    }
+    return snapshot.appearancePreviewUnavailableReason(
+      for: editingThemeID,
+      chinese: chinese,
+      previewConnected: previewConnected
+    )
+  }
+
   func beginAppearanceEditing(for themeID: String) throws {
     guard savedThemes().contains(where: { $0.id == themeID }) else {
       throw CocoaError(.fileNoSuchFile)
     }
-    let live = snapshot.isReadyForAppearancePreview && snapshot.appliedThemeID == themeID
+    let chinese = copy.resolvedLanguage == .chinese
+    let engineReason = appearanceEngineUnavailableReason(chinese: chinese)
+    let live = engineReason == nil
+      && snapshot.isReadyForAppearancePreview
+      && snapshot.appliedThemeID == themeID
       && activeAppearanceTheme()?.id == themeID
     let factory: NativeAppearanceWorkspaceSession.TransportFactory?
-    if inWindowAppearanceSession == nil, let script = installedScript(named: "edit-appearance-macos.sh") {
-      let language = copy.resolvedLanguage == .chinese ? "zh" : "en"
+    if engineReason == nil, inWindowAppearanceSession == nil,
+       let script = installedScript(named: "edit-appearance-macos.sh") {
+      let language = chinese ? "zh" : "en"
       factory = { entry, save, finish in
         InWindowAppearanceSession(script: script, themeID: themeID, entry: entry,
                                   language: language, nativeControls: true,
                                   onSave: save, onFinish: finish)
       }
     } else {
-      if live { throw CocoaError(.fileReadUnknown) }
       factory = nil
     }
     let cssStore = try ThemeSafeCSSStore(stateRoot: stateRootURL, themeID: themeID) { [weak self] css in
@@ -2753,7 +2959,7 @@ extension AppDelegate: ThemeAppearanceHost {
               self.savedThemes().contains(where: { $0.id == themeID }) else {
           throw ThemeTransparencyPreferences.AppearancePreview.Conflict.preferencesChanged
         }
-      }, makeTransport: factory, livePreviewEnabled: live, cssStore: cssStore)
+      }, makeTransport: factory, livePreviewEnabled: live && factory != nil, cssStore: cssStore)
     appearanceWorkspace?.end()
     appearanceWorkspace = workspace
     appearanceWorkspaceThemeID = themeID
@@ -2812,7 +3018,7 @@ extension AppDelegate: ThemeAppearanceHost {
       entry.appearancePresetEditable = true
     }
     let workspace = appearanceWorkspaceThemeID == themeID ? appearanceWorkspace : nil
-    let offlineReason = snapshot.appearancePreviewUnavailableReason(for: themeID,
+    let offlineReason = appearancePreviewUnavailableReason(for: themeID,
       chinese: copy.resolvedLanguage == .chinese, previewConnected: workspace?.isPreviewConnected == true || workspace?.isPreviewPending == true)
     workspace?.setLivePreviewEnabled(offlineReason == nil)
     if let workspace { entry = workspace.initialDraft }
