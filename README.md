@@ -55,7 +55,9 @@ Install the official Codex / ChatGPT app once and quit it, then download the pac
 | macOS · Apple Silicon / Intel | `CodexDreamSkin-vX.Y.Z.dmg` | [`docs/install-macos.md`](./docs/install-macos.md) |
 | Windows · x64 | `CodexDreamSkin-Setup-vX.Y.Z.exe` | [`docs/install-windows.md`](./docs/install-windows.md) |
 
-No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open Codex Dream Skin for the native theme library; the macOS menu bar and Windows tray keep quick actions available. Updates are manual: install the new package over the existing one and your themes and images are preserved. Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
+No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open Codex Dream Skin for the native theme library; the macOS menu bar and Windows tray keep quick actions available. Updates are manual on stable `v1.5.x` (install the new package over the existing one and your themes and images are preserved). Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
+
+> **Public Pre-release (`v1.6.0-beta.1`)**: Want to try the new native theme workspace, unified 19-part Safe CSS appearance editor, live in-Codex picker, and verified background auto-updater early? Grab the preview build on the [v1.6.0-beta.1 Pre-release page](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.1) and share feedback in [Issues](https://github.com/Fei-Away/Codex-Dream-Skin/issues).
 
 ## Theme library & community
 
@@ -99,7 +101,7 @@ No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open C
   <sub>Online Studio · swap in a background you like, dial in the focal point and palette — now it's your theme</sub>
 </p>
 
-The native library shows saved wallpaper thumbnails and theme details. On macOS, browse the gallery, import a ZIP or create a theme from an image, then explicitly apply it. The configured theme opens the full appearance editor and saved profiles. On Windows, appearance and deletion are in the native library; imports and switching remain in the tray. See [theme management](./docs/theme-management.md) for the controls and platform differences. The menu bar and tray also link to **Gallery** and **Online Studio**.
+The native library shows saved wallpaper thumbnails and theme details on both macOS and Windows. Browse your themes, import a ZIP or create a theme from an image, tune appearance live with the built-in editor, and explicitly apply when ready. See [theme management](./docs/theme-management.md) for the controls and platform details. The menu bar and tray also link to **Gallery** and **Online Studio**.
 
 <details>
 <summary><strong>One-click apply</strong> — install a theme from DreamSkin.cc without downloading and importing it by hand</summary>
