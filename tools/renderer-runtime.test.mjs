@@ -519,7 +519,7 @@ export async function runRendererRuntimeTest(assetRoot) {
     assert.match(selector, /data-dream-art-wide="true"/);
     assert.match(selector, /data-app-shell-active-page="false"/,
       "Retained inactive home routes must not select the home scrim");
-    assert.match(declarations, /background-size: 100% 100%, cover/);
+    assert.match(declarations, /background-size: 100% 100%, var\(--ds-art-size, cover\)/);
     assert.match(declarations, /background-attachment: fixed/);
     assert.match(declarations, /background-position: center, var\(--ds-art-position\)/);
   }
@@ -776,6 +776,17 @@ export async function runRendererRuntimeTest(assetRoot) {
   }
   assert.equal(home.rootStyle.values.get("--ds-theme-image-focus-x"), "0.72");
   assert.equal(home.rootStyle.values.get("--ds-theme-image-focus-y"), "0.5");
+  const composition = makeFixture();
+  vm.runInNewContext(composition.payloadFor({ art: { focusX: 0.3, focusY: 0.4, zoom: 1.5 },
+    artMetadata: { width: 1600, height: 1000 } }), composition.context);
+  assert.equal(composition.rootStyle.values.get("--ds-theme-image-zoom"), "1.5");
+  assert.equal(composition.rootStyle.values.get("--dream-art-position"), "30.00% 40.00%");
+  assert.equal(composition.rootStyle.values.get("--ds-art-size"), "max(150vw, 240vh) max(93.75vw, 150vh)");
+  vm.runInNewContext(composition.payloadFor({ art: { focusX: 0.3, focusY: 0.4, zoom: 1.5 },
+    artMetadata: { width: 1600, height: 1000 },
+    userAppearanceOverrides: { imageFocusX: 0, imageFocusY: 100, imageZoom: 200 } }), composition.context);
+  assert.equal(composition.rootStyle.values.get("--ds-theme-image-zoom"), "2");
+  assert.equal(composition.rootStyle.values.get("--dream-art-position"), "0.00% 100.00%");
   assert.equal(state.metrics.routePasses, 1);
   assert.equal(state.metrics.partPasses, 1);
   assert.equal(state.metrics.layoutReads, 0, "Runtime must not perform layout reads");

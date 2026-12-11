@@ -2,8 +2,16 @@
 
 ## 使用入口
 
-- macOS：菜单栏 → **主题 → 外观设置…**，编辑当前主题；**删除已保存主题…**列出本机主题。
+- macOS：打开 **Codex Dream Skin** 进入主题库；也可从菜单栏选择 **打开主题库…**。在画廊中浏览主题，右侧查看壁纸和详情，点击 **应用主题**才切换。导入 ZIP 或通过导入菜单**从图片新建…**，都只保存并选中新主题，不自动应用。关闭主窗口后菜单栏继续运行。
 - Windows：桌面／开始菜单 → **Codex Dream Skin**，或双击托盘图标，再打开 **外观…**。已保存主题删除仍在原生管理窗口；切换、导入主题使用现有托盘。
+
+主题库的缩略图是主题壁纸预览，并非 Codex 截图。浏览选中、本机配置和已验证生效分别显示；暂停或连接失效时不会把已配置主题标为正在使用。当前主题可打开完整 **外观设置…**并管理命名方案。
+
+主窗口上方显示所选主题的壁纸和详情，下方为已保存主题画廊。主要操作位于详情区；已应用主题可直接打开**外观与方案…**，暂停后顶部按钮变为**恢复**。删除收在主题详情的更多菜单，主题文件夹、主题广场和在线 Studio 收在工具栏的更多菜单。方向键仅浏览主题，`⌘O` 导入 ZIP，`⌘Return` 应用所选主题，`⌘,` 打开已配置主题的外观。
+
+macOS 工具栏的 **更多 → 设置…**可打开客户端设置窗口：**通用**包含语言、登录时启动、主题／图片文件夹和网站；**更新与维护**包含当前版本、更新检查、引擎安装／修复、旧 SwiftBar 菜单清理（存在时显示）及恢复卸载。这些入口复用菜单栏已有操作和确认流程，不另建安装或恢复逻辑。`⌘W` 关闭当前窗口，`⌘H` 隐藏应用，`⌘M` 最小化；退出仍在应用菜单。
+
+开发时可运行 `bash macos/scripts/preview-library-app.sh` 打开独立原生预览。它编译实际主题库、设置和外观控件，使用临时示例主题和内存状态。预览中的应用／暂停状态是模拟值；文件选择器不会导入，维护操作不会执行，外观不会写入本机偏好，也不连接 Codex。关闭预览会清理临时示例。此入口用于查看布局和交互，不等于产品安装或真实渲染验收。
 
 透明度范围为 0–100%；0% 不透明，100% 全透明。可分别设置侧栏、会话卡片、输入框，以及会话卡片和输入框的悬停／焦点状态。未设置的聚焦值继承该区域普通值，再继承旧全局值；其余区域保留主题原有明暗层次。没有用户覆盖时保留作者明确的 alpha，公共背景缺省为 30%。文字和图标不随背景变淡，主题包不会被改写。
 
@@ -15,10 +23,36 @@
 
 ## English
 
-On macOS, open **Theme → Appearance settings…** from the menu bar.
+On macOS, open **Codex Dream Skin** for the Theme Library, or choose
+**Open Theme Library…** from the menu bar. Browse wallpaper thumbnails and
+details, then explicitly apply a theme. Importing a ZIP selects its library
+entry without applying it. **New from image…** in the import menu also saves without
+changing Codex. Closing the window keeps the menu-bar service running.
 On Windows, open **Codex Dream Skin** from the desktop or Start Menu, or
 double-click the tray icon, then open **Appearance…**. Saved-theme
 deletion remains in the native manager; imports and switching use the tray.
+
+Thumbnails show wallpaper, not captured Codex UI. Browsing, configuration and
+verified application are separate states. Native **Appearance settings…** keeps
+the complete editor and named profiles available.
+
+On macOS, the selected theme's wallpaper, details and actions sit above the saved-theme gallery. The applied theme makes
+**Appearance…** the primary action. **Resume** replaces Pause while paused.
+The theme's More menu contains deletion; the toolbar's More menu contains the
+themes folder, Gallery and Online Studio. Arrow keys only browse. Use `⌘O` to
+import, `⌘Return` to apply the selection, and `⌘,` for the configured theme's appearance.
+
+On macOS, **More → Settings…** opens General and Updates & Maintenance.
+It exposes language, launch at login, both local folders, the website, app version,
+update checks, engine repair, optional legacy SwiftBar cleanup, and restore/uninstall.
+These controls reuse the existing menu-bar operations and confirmation flows.
+Use `⌘W` to close, `⌘H` to hide, and `⌘M` to minimize.
+
+For an isolated native UI preview, run `bash macos/scripts/preview-library-app.sh`.
+It uses the production window controls with disposable themes and memory-only
+settings. Application status is simulated; import, maintenance and external
+app operations do not run. It neither connects to Codex nor changes your library.
+This is a layout/interaction preview, not installed-client acceptance.
 
 Transparency ranges from 0% (opaque) to 100% (transparent). Set the sidebar,
 conversation cards and input box separately, including hover/focus values for

@@ -72,6 +72,8 @@ const COLOR_KEYS = [
   "line",
 ];
 const SEMVER_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const CLIENT_SEMVER_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$/;
+const PRERELEASE_RANK = { alpha: 0, beta: 1, rc: 2 };
 const THEME_ID_PATTERN = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const PUBLISHER_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const LICENSE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 .+()-]*$/;
@@ -159,16 +161,31 @@ function assertString(value, label, { min = 0, max, pattern, controls = CONTROL_
   return value;
 }
 
-function parseSemver(value, label) {
-  assertString(value, label, { min: 1, max: 32, pattern: SEMVER_PATTERN, controls: null });
-  return value.split(".").map((part) => BigInt(part));
+function parseSemver(value, label, { allowPrerelease = false } = {}) {
+  const pattern = allowPrerelease ? CLIENT_SEMVER_PATTERN : SEMVER_PATTERN;
+  assertString(value, label, { min: 1, max: 32, pattern, controls: null });
+  const match = pattern.exec(value);
+  return {
+    major: BigInt(match[1]),
+    minor: BigInt(match[2]),
+    patch: BigInt(match[3]),
+    prereleaseKind: allowPrerelease && match[4] ? match[4] : null,
+    prereleaseNumber: allowPrerelease && match[5] !== undefined ? BigInt(match[5]) : null,
+  };
 }
 
 function compareSemver(left, right) {
-  for (let index = 0; index < 3; index += 1) {
-    if (left[index] > right[index]) return 1;
-    if (left[index] < right[index]) return -1;
+  for (const key of ["major", "minor", "patch"]) {
+    if (left[key] > right[key]) return 1;
+    if (left[key] < right[key]) return -1;
   }
+  if (left.prereleaseKind === null && right.prereleaseKind === null) return 0;
+  if (left.prereleaseKind === null) return 1;
+  if (right.prereleaseKind === null) return -1;
+  const rankDiff = PRERELEASE_RANK[left.prereleaseKind] - PRERELEASE_RANK[right.prereleaseKind];
+  if (rankDiff !== 0) return rankDiff > 0 ? 1 : -1;
+  if (left.prereleaseNumber > right.prereleaseNumber) return 1;
+  if (left.prereleaseNumber < right.prereleaseNumber) return -1;
   return 0;
 }
 
@@ -309,11 +326,14 @@ function validateOfficialTheme(value) {
   }
   if (theme.art !== undefined) {
     const art = assertObject(theme.art, "theme.json.art");
-    assertExactKeys(art, [], ["focusX", "focusY", "safeArea", "taskMode"], "theme.json.art");
+    assertExactKeys(art, [], ["focusX", "focusY", "zoom", "safeArea", "taskMode"], "theme.json.art");
     for (const key of ["focusX", "focusY"]) {
       if (art[key] !== undefined && (typeof art[key] !== "number" || !Number.isFinite(art[key]) || art[key] < 0 || art[key] > 1)) {
         fail(`theme.json.art.${key} must be between 0 and 1`);
       }
+    }
+    if (art.zoom !== undefined && (typeof art.zoom !== "number" || !Number.isFinite(art.zoom) || art.zoom < 1 || art.zoom > 2)) {
+      fail("theme.json.art.zoom must be between 1 and 2");
     }
     if (art.safeArea !== undefined && !new Set(["left", "right", "none"]).has(art.safeArea)) {
       fail("theme.json.art.safeArea is unsupported");
@@ -350,7 +370,7 @@ function validateManifest(value, platform, clientVersion) {
   });
   parseSemver(manifest.version, "manifest.version");
   const requiredClient = parseSemver(manifest.minClientVersion, "manifest.minClientVersion");
-  const installedClient = parseSemver(clientVersion, "client version");
+  const installedClient = parseSemver(clientVersion, "client version", { allowPrerelease: true });
   if (compareSemver(requiredClient, installedClient) > 0) {
     fail(`Theme requires Dream Skin ${manifest.minClientVersion} or newer; installed version is ${clientVersion}`);
   }

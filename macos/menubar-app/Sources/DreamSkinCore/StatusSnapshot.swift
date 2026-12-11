@@ -81,6 +81,39 @@ public struct StatusSnapshot: Equatable, Sendable {
       ) != nil
   }
 
+  public var isReadyForAppearancePreview: Bool {
+    var status = self
+    if status.operation == "success" { status.operation = "" }
+    return status.isReadyForCommunityApply
+  }
+
+  /// A shared reason for offline editing. Nil means a live handshake may be attempted.
+  public func appearancePreviewUnavailableReason(for editingThemeID: String, chinese: Bool, previewConnected: Bool = false) -> String? {
+    func text(_ en: String, _ zh: String) -> String { chinese ? zh : en }
+    if busy { return text("A theme operation is in progress. Your draft is kept.", "正在处理主题操作，草稿已保留。") }
+    if !codexRunning {
+      return text("Codex is not running. You can edit and save locally; open Codex to preview.",
+                  "Codex 未启动。可离线编辑并保存，打开 Codex 后才能预览。")
+    }
+    if session == "paused" || session == "off" {
+      return text("Skin is paused. You can save locally; resume it to preview.",
+                  "皮肤已暂停。可离线保存，恢复皮肤后才能预览。")
+    }
+    if themeID != editingThemeID || (!appliedThemeID.isEmpty && appliedThemeID != editingThemeID) {
+      return text("This theme is not applied. Changes are saved to this theme only; apply it to preview.",
+                  "此主题尚未应用。修改仅保存到此主题，应用后才能预览。")
+    }
+    if session == "stale" || session == "unknown" || operation == "failed" {
+      return text("The theme could not be verified. Your draft is kept; reapply the theme to reconnect.",
+                  "主题状态未通过确认。草稿已保留，请重新应用主题后连接。")
+    }
+    if !isReadyForAppearancePreview && !previewConnected {
+      return text("Codex is open, but live preview is unavailable. Your draft can be saved locally; reapply the theme to reconnect.",
+                  "Codex 已打开，但实时预览不可用。可离线保存，请重新应用主题后连接。")
+    }
+    return nil
+  }
+
   public var title: String {
     if operation == "applying" { return "Skin 应用中" }
     if operation == "pausing" { return "Skin 暂停中" }

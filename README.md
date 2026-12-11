@@ -55,7 +55,7 @@ Install the official Codex / ChatGPT app once and quit it, then download the pac
 | macOS · Apple Silicon / Intel | `CodexDreamSkin-vX.Y.Z.dmg` | [`docs/install-macos.md`](./docs/install-macos.md) |
 | Windows · x64 | `CodexDreamSkin-Setup-vX.Y.Z.exe` | [`docs/install-windows.md`](./docs/install-windows.md) |
 
-No source checkout, Node.js install, `.sh` or `.ps1` command is required. After installation, use the macOS menu bar or the Windows system tray. Updates are manual: install the new package over the existing one and your themes and images are preserved. Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
+No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open Codex Dream Skin for the native theme library; the macOS menu bar and Windows tray keep quick actions available. Updates are manual: install the new package over the existing one and your themes and images are preserved. Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
 
 ## Theme library & community
 
@@ -99,7 +99,7 @@ No source checkout, Node.js install, `.sh` or `.ps1` command is required. After 
   <sub>Online Studio · swap in a background you like, dial in the focal point and palette — now it's your theme</sub>
 </p>
 
-The macOS menu bar and Windows tray both link straight to **Gallery** and **Online Studio**. For background transparency and deleting local themes, see [theme management](./docs/theme-management.md).
+The native library shows saved wallpaper thumbnails and theme details. On macOS, browse the gallery, import a ZIP or create a theme from an image, then explicitly apply it. The configured theme opens the full appearance editor and saved profiles. On Windows, appearance and deletion are in the native library; imports and switching remain in the tray. See [theme management](./docs/theme-management.md) for the controls and platform differences. The menu bar and tray also link to **Gallery** and **Online Studio**.
 
 <details>
 <summary><strong>One-click apply</strong> — install a theme from DreamSkin.cc without downloading and importing it by hand</summary>

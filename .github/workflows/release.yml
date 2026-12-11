@@ -31,6 +31,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       release_sha: ${{ steps.version.outputs.release_sha }}
       should_release: ${{ steps.version.outputs.should_release }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
       - name: Check out source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -62,8 +63,9 @@ jobs:
           common_version="$(sed -n 's/^SKIN_VERSION=\"\([^\"]*\)\"$/\1/p' macos/scripts/common-macos.sh)"
           macos_injector_version="$(sed -n 's/^const SKIN_VERSION = \"\([^\"]*\)\";$/\1/p' macos/scripts/injector.mjs)"
           windows_injector_version="$(sed -n 's/^const SKIN_VERSION = \"\([^\"]*\)\";$/\1/p' windows/scripts/injector.mjs)"
+          semver_regex='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$'
           for value in "$version" "$windows_version" "$package_version" "$common_version" "$macos_injector_version" "$windows_injector_version"; do
-            [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            [[ "$value" =~ $semver_regex ]] || {
               echo "A platform version is not semantic: $value" >&2
               exit 1
             }
@@ -75,6 +77,10 @@ jobs:
             exit 1
           fi
 
+          is_prerelease="false"
+          if [[ "$version" == *-* ]]; then
+            is_prerelease="true"
+          fi
           tag="v$version"
           release_sha="$event_sha"
           should_release="true"
@@ -90,19 +96,28 @@ jobs:
                 echo "tag=$tag"
                 echo "release_sha=$release_sha"
                 echo "should_release=false"
+                echo "is_prerelease=$is_prerelease"
               } >> "$GITHUB_OUTPUT"
               echo "Main version is unchanged; skipping release."
               exit 0
             else
-              [[ "$previous_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+              [[ "$previous_version" =~ $semver_regex ]] || {
                 echo "Previous main version is invalid: $previous_version" >&2
                 exit 1
               }
               CURRENT_VERSION="$version" PREVIOUS_VERSION="$previous_version" node <<'NODE'
-          const current = process.env.CURRENT_VERSION.split(".").map(Number);
-          const previous = process.env.PREVIOUS_VERSION.split(".").map(Number);
-          const comparison = current[0] - previous[0] || current[1] - previous[1] || current[2] - previous[2];
-          if (comparison <= 0) {
+          const rank = { alpha: 0, beta: 1, rc: 2 };
+          const re = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$/;
+          const parse = (v) => {
+            const m = re.exec(v);
+            if (!m) throw new Error(`Invalid semantic version: ${v}`);
+            return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? rank[m[4]] : 3, m[5] !== undefined ? Number(m[5]) : 0];
+          };
+          const cmp = (a, b) => {
+            for (let i = 0; i < 5; i++) if (a[i] !== b[i]) return a[i] - b[i];
+            return 0;
+          };
+          if (cmp(parse(process.env.CURRENT_VERSION), parse(process.env.PREVIOUS_VERSION)) <= 0) {
             console.error("Release version must increase.");
             process.exit(1);
           }
@@ -165,16 +180,32 @@ jobs:
               exit 1
             }
           elif [[ "$should_release" == "true" ]]; then
-            previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1 || true)"
-            if [[ -n "$previous_tag" ]]; then
-              previous_version="${previous_tag#v}"
-              CURRENT_VERSION="$version" PREVIOUS_VERSION="$previous_version" node <<'NODE'
-          const current = process.env.CURRENT_VERSION.split(".").map(Number);
-          const previous = process.env.PREVIOUS_VERSION.split(".").map(Number);
-          const comparison = current[0] - previous[0] || current[1] - previous[1] || current[2] - previous[2];
-          if (comparison <= 0) {
-            console.error("Release version is not newer than the latest tag.");
-            process.exit(1);
+            all_tags="$(git tag --list 'v[0-9]*' || true)"
+            if [[ -n "$all_tags" ]]; then
+              CURRENT_VERSION="$version" ALL_TAGS="$all_tags" node <<'NODE'
+          const rank = { alpha: 0, beta: 1, rc: 2 };
+          const re = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$/;
+          const parse = (v) => {
+            const m = re.exec(v);
+            return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? rank[m[4]] : 3, m[5] !== undefined ? Number(m[5]) : 0] : null;
+          };
+          const cmp = (a, b) => {
+            for (let i = 0; i < 5; i++) if (a[i] !== b[i]) return a[i] - b[i];
+            return 0;
+          };
+          const current = parse(process.env.CURRENT_VERSION);
+          const parsedTags = process.env.ALL_TAGS.split(/\r?\n/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((t) => parse(t.replace(/^v/, "")))
+            .filter(Boolean);
+          if (parsedTags.length > 0) {
+            parsedTags.sort(cmp);
+            const highest = parsedTags[parsedTags.length - 1];
+            if (cmp(current, highest) <= 0) {
+              console.error("Release version is not newer than the latest tag.");
+              process.exit(1);
+            }
           }
           NODE
             fi
@@ -184,6 +215,7 @@ jobs:
             echo "tag=$tag"
             echo "release_sha=$release_sha"
             echo "should_release=$should_release"
+            echo "is_prerelease=$is_prerelease"
           } >> "$GITHUB_OUTPUT"
 
   regressions:
@@ -503,18 +535,17 @@ jobs:
           )
           test -s "docs/releases/v${VERSION}.md"
           test -s "docs/releases/v${VERSION}-en.md"
-          cat "docs/releases/v${VERSION}.md" > release-notes.md
+          cat "docs/releases/v${VERSION}-en.md" > release-notes.md
           cat >> release-notes.md <<EOF
 
-          ## Downloads and installation / 下载与安装
+          ## Downloads and installation
 
-          | Platform / 平台 | Package / 安装包 | Guide / 安装说明 |
+          | Platform | Package | Guide |
           | --- | --- | --- |
           | macOS · Apple Silicon / Intel | [CodexDreamSkin-v${VERSION}.dmg](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/CodexDreamSkin-v${VERSION}.dmg) | [macOS](https://github.com/Fei-Away/Codex-Dream-Skin/blob/v${VERSION}/docs/install-macos.md) |
           | Windows · x64 | [CodexDreamSkin-Setup-v${VERSION}.exe](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/CodexDreamSkin-Setup-v${VERSION}.exe) | [Windows](https://github.com/Fei-Away/Codex-Dream-Skin/blob/v${VERSION}/docs/install-windows.md) |
 
           Packages are currently unsigned; follow the platform guide for first-run steps.
-          安装包目前未签名，首次打开请按对应平台的图形化安装说明操作。
 
           [SHA256SUMS.txt](https://github.com/Fei-Away/Codex-Dream-Skin/releases/download/v${VERSION}/SHA256SUMS.txt) · [Source commit](https://github.com/Fei-Away/Codex-Dream-Skin/commit/${RELEASE_SHA})
           EOF
@@ -525,6 +556,7 @@ jobs:
           VERSION: ${{ needs.guard.outputs.version }}
           TAG: ${{ needs.guard.outputs.tag }}
           RELEASE_SHA: ${{ needs.guard.outputs.release_sha }}
+          IS_PRERELEASE: ${{ needs.guard.outputs.is_prerelease }}
         run: |
           set -euo pipefail
           tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')"
@@ -532,6 +564,10 @@ jobs:
             echo "Release tag $TAG points at $tag_sha, expected $RELEASE_SHA." >&2
             exit 1
           }
+          prerelease_flags=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            prerelease_flags+=(--prerelease)
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
             test "$is_draft" = true || {
@@ -543,12 +579,14 @@ jobs:
               dist/CodexDreamSkin-Setup-v${VERSION}.exe \
               dist/SHA256SUMS.txt
             gh release edit "$TAG" --draft \
+              "${prerelease_flags[@]}" \
               --title "Codex Dream Skin v${VERSION}" \
               --notes-file release-notes.md
           else
             gh release create "$TAG" \
               --verify-tag \
               --draft \
+              "${prerelease_flags[@]}" \
               --title "Codex Dream Skin v${VERSION}" \
               --notes-file release-notes.md \
               dist/CodexDreamSkin-v${VERSION}.dmg \
@@ -557,11 +595,12 @@ jobs:
           fi
 
           RELEASE_JSON="$(gh release view "$TAG" --json isDraft,isPrerelease,tagName,assets)"
-          RELEASE_JSON="$RELEASE_JSON" VERSION="$VERSION" node <<'NODE'
+          RELEASE_JSON="$RELEASE_JSON" VERSION="$VERSION" IS_PRERELEASE="$IS_PRERELEASE" node <<'NODE'
           const fs = require("node:fs");
           const crypto = require("node:crypto");
           const release = JSON.parse(process.env.RELEASE_JSON);
-          if (!release.isDraft || release.isPrerelease || release.tagName !== "v" + process.env.VERSION) {
+          const expectPrerelease = process.env.IS_PRERELEASE === "true";
+          if (!release.isDraft || release.isPrerelease !== expectPrerelease || release.tagName !== "v" + process.env.VERSION) {
             throw new Error("Draft release metadata is invalid before publication.");
           }
           const expected = [
@@ -580,18 +619,23 @@ jobs:
           }
           NODE
 
-          gh release edit "$TAG" --draft=false --latest
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$TAG" --draft=false --prerelease=false --latest
+          fi
           final_json="$(gh release view "$TAG" --json isDraft,isPrerelease,tagName,assets)"
-          RELEASE_JSON="$final_json" VERSION="$VERSION" node <<'NODE'
+          RELEASE_JSON="$final_json" VERSION="$VERSION" IS_PRERELEASE="$IS_PRERELEASE" node <<'NODE'
           const release = JSON.parse(process.env.RELEASE_JSON);
+          const expectPrerelease = process.env.IS_PRERELEASE === "true";
           const expected = [
             "CodexDreamSkin-v" + process.env.VERSION + ".dmg",
             "CodexDreamSkin-Setup-v" + process.env.VERSION + ".exe",
             "SHA256SUMS.txt",
           ];
-          if (release.isDraft || release.isPrerelease || release.tagName !== "v" + process.env.VERSION ||
+          if (release.isDraft || release.isPrerelease !== expectPrerelease || release.tagName !== "v" + process.env.VERSION ||
               release.assets.length !== expected.length || !expected.every((name) => release.assets.some((asset) => asset.name === name && asset.state === "uploaded"))) {
             throw new Error("Published release verification failed.");
           }
-          console.log("Published public release " + release.tagName + " with " + release.assets.length + " verified assets.");
+          console.log(`Published ${expectPrerelease ? "pre-release" : "public release"} ${release.tagName} with ${release.assets.length} verified assets.`);
           NODE

@@ -31,8 +31,8 @@ assert.doesNotMatch(
   "The release candidate must not be rebound to a later origin/main tip.",
 );
 
-assert.match(workflow, /cat "docs\/releases\/v\$\{VERSION\}\.md" > release-notes\.md/,
-  "The full version-specific Chinese notes must lead the public release notes.");
+assert.match(workflow, /cat "docs\/releases\/v\$\{VERSION\}-en\.md" > release-notes\.md/,
+  "The full version-specific English notes must lead the public release notes.");
 
 const generateNotes = workflow.split("      - name: Generate checksums and release notes\n")[1]
   .split("        run: |\n")[1].split("\n      - name:")[0]
@@ -61,14 +61,14 @@ try {
   const generated = runGenerateNotes();
   assert.equal(generated.status, 0, generated.stderr);
   const notes = await fs.readFile(path.join(notesFixture, "release-notes.md"), "utf8");
-  assert.ok(notes.startsWith(chineseNotes), "The entire Chinese document, including the English translation link, must be preserved.");
-  assert.ok(!notes.includes("English changes and contributor credits."), "The English document must remain separately linked.");
-  assert.ok(notes.includes("## Downloads and installation / 下载与安装"));
-  assert.ok(notes.includes("| Platform / 平台 | Package / 安装包 | Guide / 安装说明 |"));
-  const englishInstallation = notes.indexOf("Packages are currently unsigned;");
-  const chineseInstallation = notes.indexOf("安装包目前未签名");
-  assert.ok(englishInstallation >= 0 && chineseInstallation > englishInstallation,
-    "The installation warning must include both languages with English first.");
+  assert.ok(notes.startsWith(englishNotes), "The entire English document, including the Chinese translation link, must be preserved.");
+  assert.ok(!notes.includes("中文更新与贡献者致谢。"), "The Chinese document must remain separately linked.");
+  assert.ok(notes.includes("## Downloads and installation"));
+  assert.ok(notes.includes("| Platform | Package | Guide |"));
+  assert.ok(notes.includes("Packages are currently unsigned;"),
+    "The installation warning must use English.");
+  assert.ok(!notes.includes("安装包目前未签名"),
+    "Chinese installation text belongs in the linked translation.");
   for (const name of [`CodexDreamSkin-v${version}.dmg`, `CodexDreamSkin-Setup-v${version}.exe`, "SHA256SUMS.txt"]) {
     assert.ok(notes.includes(`${baseUrl}/releases/download/v${version}/${name}`), `${name} must link to the release version.`);
   }
@@ -105,7 +105,7 @@ fi
 `, { mode: 0o755 });
 
 let fixtureCount = 0;
-async function runGuard({ event = "push", version = "1.5.24", tag = "none", release = "missing", inconsistent = false } = {}) {
+async function runGuard({ event = "push", previousVersion = "1.5.23", version = "1.5.24", tag = "none", release = "missing", inconsistent = false } = {}) {
   fixtureCount += 1;
   const directory = path.join(fixtureRoot, String(fixtureCount));
   const remote = path.join(directory, "remote.git");
@@ -135,7 +135,7 @@ async function runGuard({ event = "push", version = "1.5.24", tag = "none", rele
     git("commit", "--quiet", "--allow-empty", "-m", `Prepare ${value}`);
     return git("rev-parse", "HEAD");
   }
-  const before = await writeVersion("1.5.23");
+  const before = await writeVersion(previousVersion);
   if (tag === "previous") {
     git("tag", `v${version}`);
     git("push", "--quiet", "origin", `v${version}`);
@@ -184,7 +184,23 @@ try {
   const bump = await runGuard();
   assert.equal(bump.status, 0, bump.stderr);
   assert.equal(bump.outputs.should_release, "true");
+  assert.equal(bump.outputs.is_prerelease, "false");
   assert.equal(bump.outputs.release_sha, bump.head);
+  const prerelease = await runGuard({ previousVersion: "1.5.26", version: "1.6.0-beta.1" });
+  assert.equal(prerelease.status, 0, prerelease.stderr);
+  assert.equal(prerelease.outputs.should_release, "true");
+  assert.equal(prerelease.outputs.is_prerelease, "true");
+  const prereleaseNext = await runGuard({ previousVersion: "1.6.0-beta.1", version: "1.6.0-beta.2" });
+  assert.equal(prereleaseNext.status, 0, prereleaseNext.stderr);
+  assert.equal(prereleaseNext.outputs.should_release, "true");
+  assert.equal(prereleaseNext.outputs.is_prerelease, "true");
+  const prereleaseToStable = await runGuard({ previousVersion: "1.6.0-beta.2", version: "1.6.0" });
+  assert.equal(prereleaseToStable.status, 0, prereleaseToStable.stderr);
+  assert.equal(prereleaseToStable.outputs.should_release, "true");
+  assert.equal(prereleaseToStable.outputs.is_prerelease, "false");
+  const stableToPrereleaseDowngrade = await runGuard({ previousVersion: "1.6.0", version: "1.6.0-beta.1" });
+  assert.notEqual(stableToPrereleaseDowngrade.status, 0);
+  assert.match(stableToPrereleaseDowngrade.stderr, /version must increase/);
   const downgrade = await runGuard({ version: "1.5.22" });
   assert.notEqual(downgrade.status, 0);
   assert.match(downgrade.stderr, /version must increase/);
@@ -210,4 +226,4 @@ try {
   await fs.rm(fixtureRoot, { recursive: true, force: true });
 }
 
-console.log("PASS: Release workflow uses version-bound Chinese notes, requires both languages, skips unchanged pushes, and retries only the exact existing tag commit.");
+console.log("PASS: Release workflow uses version-bound English notes, requires both languages, skips unchanged pushes, and retries only the exact existing tag commit.");

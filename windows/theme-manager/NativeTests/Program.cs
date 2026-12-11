@@ -6,6 +6,8 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        ArtworkTests.Run();
+        FluentControlsTests.Run();
         var english = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var chinese = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
         if (!ManagerForm.UsesChinese("zh", english) || ManagerForm.UsesChinese("en", chinese) ||

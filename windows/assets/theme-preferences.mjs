@@ -14,7 +14,7 @@ const warned = new Set();
 const SURFACE_KEYS = new Set(["composer", "composerFocused", "sidebar", "message", "messageFocused"]);
 const COLOR_KEYS = new Set(["overlayColor", "textColor", "mutedColor", "composerColor", "menuColor", "accentColor", "caretColor"]);
 const NUMBER_LIMITS = new Map([
-  ["overlayOpacity", 100], ["composerBlur", 60], ["menuBlur", 60], ["menuTransparency", 100], ["borderOpacity", 100],
+  ["overlayOpacity", 100], ["composerBlur", 60], ["menuBlur", 60], ["menuTransparency", 100], ["borderOpacity", 100], ["imageFocusX", 100], ["imageFocusY", 100], ["imageZoom", 200],
 ]);
 const SHELLS = new Set(["auto", "light", "dark"]);
 const PRESETS = new Set([
@@ -39,8 +39,8 @@ function exactKeys(value, allowed, required = []) {
     || required.some((key) => !Object.hasOwn(value, key))) invalid();
 }
 
-function number(value, maximum = 100) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > maximum) invalid();
+function number(value, maximum = 100, minimum = 0) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) invalid();
 }
 
 function validateEntry(entry, { profile = false } = {}) {
@@ -64,7 +64,7 @@ function validateEntry(entry, { profile = false } = {}) {
         if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) invalid();
       } else if (key === "shell") {
         if (!SHELLS.has(value)) invalid();
-      } else number(value, NUMBER_LIMITS.get(key));
+      } else number(value, NUMBER_LIMITS.get(key), key === "imageZoom" ? 100 : 0);
     }
   }
   if (Object.hasOwn(entry, "appearancePreset") && !PRESETS.has(entry.appearancePreset)) invalid();

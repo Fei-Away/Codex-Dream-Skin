@@ -1,6 +1,9 @@
 #ifndef AppVersion
   #error AppVersion must be supplied by build-release.ps1
 #endif
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
+#endif
 #ifndef StageRoot
   #error StageRoot must be supplied by build-release.ps1
 #endif
@@ -40,7 +43,7 @@ OutputBaseFilename=CodexDreamSkin-Setup-v{#AppVersion}
 SetupIconFile={#StageRoot}\payload\assets\codex-dream-skin.ico
 UninstallDisplayIcon={app}\payload\assets\codex-dream-skin.ico
 UninstallDisplayName={#AppName}
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#NumericVersion}.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} installer
 VersionInfoProductName={#AppName}

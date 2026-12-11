@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace DreamSkin.ThemeManager;
 
-public sealed class StoreException(string code) : Exception(code);
+public sealed class StoreException(string code) : Exception(code) { }
 public sealed record SavedTheme(string Directory, string Id, string Name, int AuthoredTransparency);
 
 public static class SafeFiles
@@ -70,6 +70,7 @@ public sealed class ThemeStore(string root)
         ["composerColor"] = null, ["menuColor"] = null, ["accentColor"] = null,
         ["overlayOpacity"] = 100, ["composerBlur"] = 60, ["menuBlur"] = 60,
         ["menuTransparency"] = 100, ["borderOpacity"] = 100,
+        ["imageFocusX"] = 100, ["imageFocusY"] = 100, ["imageZoom"] = 200,
     };
     private static readonly HashSet<string> AppearancePresets = new(StringComparer.Ordinal)
     {
@@ -236,7 +237,7 @@ public sealed class ThemeStore(string root)
             var valid = limit is int maximum
                 ? value.GetValueKind() == JsonValueKind.Number &&
                     double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) &&
-                    double.IsFinite(amount) && amount >= 0 && amount <= maximum
+                    double.IsFinite(amount) && amount >= (key == "imageZoom" ? 100 : 0) && amount <= maximum
                 : value.TryGetValue<string>(out var color) && color != null &&
                     Regex.IsMatch(color, @"\A#[0-9a-fA-F]{6}\z", RegexOptions.CultureInvariant);
             if (!valid) throw new StoreException("invalidData");
@@ -304,9 +305,9 @@ public sealed class ThemeStore(string root)
     }
 
     public void SaveAppearanceState(string id, JsonObject expected, JsonObject? expectedLibrary,
-        JsonObject desired, JsonObject? desiredLibrary)
+        JsonObject desired, JsonObject? desiredLibrary, bool requireActive = true)
     {
-        if (Active()?.Id != id) throw new StoreException("activeChanged");
+        if (requireActive && Active()?.Id != id) throw new StoreException("activeChanged");
         var preferences = ReadPreferences();
         var themes = (JsonObject)preferences["themes"]!;
         var libraries = preferences["appearanceProfiles"] as JsonObject;

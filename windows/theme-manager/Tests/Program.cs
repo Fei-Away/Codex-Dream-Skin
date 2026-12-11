@@ -6,7 +6,7 @@ void Check(bool condition, string name) { if (!condition) throw new Exception(na
 void Refuses(Action action, string name)
 {
     try { action(); }
-    catch (Exception ex) when (ex is StoreException or System.Text.Json.JsonException or InvalidOperationException or IOException) { passed++; Console.WriteLine($"PASS {name}"); return; }
+    catch (Exception ex) when (ex is StoreException or System.Text.Json.JsonException or InvalidOperationException or IOException or System.Text.DecoderFallbackException) { passed++; Console.WriteLine($"PASS {name}"); return; }
     throw new Exception($"Did not reject: {name}");
 }
 string root = Path.Combine(Directory.GetCurrentDirectory(), "windows", "theme-manager", ".test-data-" + Guid.NewGuid().ToString("N"));
@@ -82,6 +82,9 @@ try
     }
     Check(!Directory.EnumerateFiles(root, ".theme-preferences-*.tmp").Any(), "atomic write leaves no temporary files");
     AppearanceTests.Run(store, Check, Refuses);
+    ArtworkTests.Run(store, Check, Refuses);
+    ThemePartStylesTests.Run(store, Check, Refuses);
+    AppAutoUpdaterTests.Run(root, Check, Refuses);
     Console.WriteLine($"{passed} checks passed.");
 }
 finally { Directory.Delete(root, recursive: true); }
