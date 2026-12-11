@@ -44,7 +44,7 @@ const stableTestidLiteral = (testid) => {
   return JSON.stringify(`[data-testid="${testid}"]`);
 };
 const READINESS_EXPRESSION = rendererReadinessExpression(SELECTOR_CONTRACT);
-const SKIN_VERSION = "1.6.0-beta.1";
+const SKIN_VERSION = "1.6.0-beta.2";
 // .github/workflows/ci.yml's version-consistency check greps this file for a
 // literal `const SKIN_VERSION = "...";` line, so the export stays a separate
 // statement rather than an inline `export const`.

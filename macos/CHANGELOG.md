@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0-beta.2 (Pre-release)
+
+- 修复 macOS 菜单栏客户端内置引擎安装器在读取 `-beta.N` / `-alpha.N` / `-rc.N` 预发布版本号时误报「安装资源损坏：App 内的版本信息无效，请重新下载。」并中断首次引擎部署及 `dreamskin://` 一键换肤的问题（`SemanticVersion` 现已完整支持预发布语义版本解析与排序）。
+- 完整预发布说明与演示视频见 [v1.6.0-beta.2 发布说明](../docs/releases/v1.6.0-beta.2.md)。
+
 ## 1.6.0-beta.1 (Pre-release)
 
 - 全新 macOS 原生侧栏主题工作台：支持自适应壁纸卡片、Quick Look 预览、内嵌浅/暗色切换、主题详情面板、ZIP 导入与本地图片直接生成主题。

@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## 1.6.0-beta.2 (Pre-release)
+
+- Windows 无运行时行为变更，仅同步版本号以配合 macOS 预发布版本号解析热修复；完整说明见 [v1.6.0-beta.2 发布说明](../docs/releases/v1.6.0-beta.2.md)。
+
 ## 1.6.0-beta.1 (Pre-release)
 
 - Windows 原生主题管理器升级为 Fluent 风格侧栏主题工作台，对齐 macOS 的壁纸卡片、快速预览、浅/暗色主题切换、ZIP 导入与主题管理体验。

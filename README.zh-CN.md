@@ -57,7 +57,7 @@ Passion8 为本项目用户准备了专属福利：通过<a href="https://passio
 
 不需要 clone 源码、安装 Node.js 或运行 `.sh` / `.ps1`。打开 Codex Dream Skin 即可使用原生主题库，macOS 菜单栏与 Windows 系统托盘保留快捷入口。稳定版 `v1.5.x` 覆盖安装即可升级，主题和图片会保留。公开安装包目前未签名，新下载的文件在个别系统上仍可能出现一次安全提示，文档里有图形界面的放行方法。
 
-> **公测预览版（`v1.6.0-beta.1`）**：想抢先体验全新的双端原生主题工作台、19 部件 Safe CSS 外观编辑器、Codex 实景拾取与校验型后台自动更新？前往 [v1.6.0-beta.1 Pre-release 页面](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.1) 观看演示视频并下载试用，欢迎在 [Issues](https://github.com/Fei-Away/Codex-Dream-Skin/issues) 反馈体验。
+> **公测预览版（`v1.6.0-beta.2`）**：想抢先体验全新的双端原生主题工作台、19 部件 Safe CSS 外观编辑器、Codex 实景拾取与校验型后台自动更新？前往 [v1.6.0-beta.2 Pre-release 页面](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.2) 观看演示视频并下载试用，欢迎在 [Issues](https://github.com/Fei-Away/Codex-Dream-Skin/issues) 反馈体验。
 
 ## 主题库与社区
 
