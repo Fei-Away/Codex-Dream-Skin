@@ -374,7 +374,7 @@ function makeFixture({
   };
 }
 
-function unscopedCssRules(css) {
+function cssRuleSelectors(css) {
   const rules = [];
   let start = 0;
   let quote = null;
@@ -393,10 +393,8 @@ function unscopedCssRules(css) {
     }
     if (character === "\"" || character === "'") { quote = character; index += 1; continue; }
     if (character === "{") {
-      const prelude = css.slice(start, index).trim();
-      if (prelude && !prelude.startsWith("@") &&
-        !prelude.includes('html[data-dream-skin="active"]') &&
-        !prelude.includes(':root[data-dream-skin="active"]')) {
+      const prelude = css.slice(start, index).replace(/\/\*[\s\S]*?\*\//g, "").trim();
+      if (prelude && !prelude.startsWith("@")) {
         rules.push(prelude);
       }
       start = index + 1;
@@ -738,10 +736,22 @@ export async function runRendererRuntimeTest(assetRoot) {
     /:not\(:has\(main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*=\"_MainContentSurface_\"\]\)\)\)[\s\S]{0,120}\[data-ds-part="composer"\]/,
     "Core CSS must style the validated generic composer.",
   );
+  const ruleSelectors = cssRuleSelectors(css);
+  const contract = JSON.parse(await fs.readFile(path.join(assetRoot, "selectors.json"), "utf8"));
+  for (const retired of contract.removed) {
+    const escaped = retired.selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(escaped + "(?![\\w-])");
+    for (const selector of ruleSelectors) {
+      assert.doesNotMatch(selector, pattern, `Retired selector "${retired.key}" in CSS rule: ${selector}`);
+    }
+  }
   // Every home/project selector must stay behind the root skin gate.  A
   // marker-class-to-:has() conversion must never leave native layout rules
   // active after pause/restore.
-  const unscoped = unscopedCssRules(css).join("\n");
+  const unscoped = ruleSelectors.filter((selector) =>
+    !selector.includes('html[data-dream-skin="active"]') &&
+    !selector.includes(':root[data-dream-skin="active"]')
+  ).join("\n");
   assert.doesNotMatch(unscoped, /\[role="main"\]:has\(\[data-testid="home-icon"\]\)/);
   assert.doesNotMatch(unscoped, /\.group\\\/project-selector/);
 
