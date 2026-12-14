@@ -526,6 +526,17 @@ export async function runRendererRuntimeTest(assetRoot) {
   // suggestions and cmdk search. Blur the painted popup, not its outer portal,
   // without replacing the author's alpha or changing legacy opaque themes.
   const popupRules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const toastSurface = popupRules.find(([, selector]) =>
+    selector.includes('[data-sonner-toast][data-styled="true"]') && selector.includes('redesignedSurface-'));
+  assert.match(toastSurface?.[2] ?? "", /background: var\(--ds-menu-glass-fill\) !important;/);
+  assert.match(toastSurface?.[2] ?? "", /backdrop-filter: var\(--ds-menu-glass-blur\) !important;/);
+  assert.ok(toastSurface[1].includes('> .alert-root'), "Legacy toasts paint their inner card");
+  const toastWrapper = popupRules.find(([, selector]) =>
+    selector.includes('[data-sonner-toast]') && selector.trimEnd().endsWith(':has(> .alert-root)'));
+  assert.match(toastWrapper?.[2] ?? "", /background: transparent !important;\s*backdrop-filter: none !important;/);
+  const popupActions = popupRules.find(([, selector]) =>
+    selector.includes('[data-sonner-toast] button') && selector.includes('[data-codex-approval-surface] > form'));
+  assert.match(popupActions?.[2] ?? "", /background-color: var\(--ds-menu-glass-fill\) !important;/);
   const tablePreviewRules = popupRules.filter((rule) => rule[1].includes('[data-testid="image-preview-dismiss-area"]'));
   assert.equal(tablePreviewRules.length, 5, "Table expansion needs scoped scrim, alpha-only backdrop blur, fullscreen shell, panel and nested-background rules");
   for (const rule of tablePreviewRules) {

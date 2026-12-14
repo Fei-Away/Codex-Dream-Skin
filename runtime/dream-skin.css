@@ -1709,6 +1709,10 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_HOME_ROUTE__:has([data-ds-part="
    composer, beyond the older button-level color rules. Keep them on the skin
    palette even when native appearance disagrees with a fixed theme. */
 html[data-dream-skin="active"] {
+  --ds-menu-glass-color: var(--ds-menu-override-color, var(--ds-composer-override-color, var(--ds-panel-rgb)));
+  --ds-menu-glass-fill: rgb(var(--ds-menu-glass-color) / var(--ds-menu-override-alpha, var(--ds-composer-alpha, 1)));
+  --ds-menu-glass-blur: var(--ds-menu-override-blur, var(--ds-composer-override-blur, blur(16px)));
+  --ds-menu-glass-line: color-mix(in srgb, var(--ds-menu-glass-ink, var(--ds-text)) 30%, transparent);
   --color-text: var(--ds-text);
   --color-text-primary: var(--ds-text);
   --color-text-emphasis: var(--ds-text);
@@ -1764,18 +1768,52 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_SHELL_MAIN__
   background-color: light-dark(#e9edef, #343a43) !important;
 }
 
-/* The native approval outline variant inherits the skin's text but can retain
-   a light native fill. Pair both colors on the approval form's secondary actions. */
-html[data-dream-skin="active"] [data-codex-approval-surface] > form button.bg-background-neutral-soft-alpha {
-  --color-text: light-dark(#22272a, #edf0f1);
-  background-color: light-dark(#f5f6f7, #3a4049) !important;
-  border-color: light-dark(#6c7681, #87919e) !important;
-  color: var(--color-text) !important;
-}
+@layer dreamskin-accessibility {
+  /* Native dialog footers, permission prompts and Worktree recovery rows
+     mix button variants. Scope the shared treatment to their action rows. */
+  html[data-dream-skin="active"] :is(
+    button:is(
+      [role="dialog"] .flex.flex-wrap.justify-end:is([class^="footer-"], [class*=" footer-"]) > button,
+      [role="dialog"] form.select-none.overflow-y-auto > .flex.w-full.flex-col.gap-3:has(
+        > button.justify-center.bg-primary-solid[type="submit"]):has(
+        > button.justify-center.border-default.bg-transparent.text-default[type="button"]) > button.justify-center,
+      :is([data-composer-request-card][role="group"], [role="dialog"][aria-describedby]:is(
+        .select-none.no-drag, [class~="w-[370px]!"]))
+        > .flex.flex-col:has(> .flex.items-start.justify-between.gap-2, > .flex.flex-col.items-center.gap-3)
+        > .flex:is(.flex-col.gap-2, .flex-col.gap-3, .flex-wrap.justify-end.gap-2) > button.justify-center,
+      .flex.flex-col.gap-3.rounded-xl.border.border-default.p-3
+        > footer.flex.min-w-0.flex-wrap.items-center.justify-between.gap-2
+        > .flex.flex-wrap.items-center.justify-end.gap-2:has(> button.text-size-chat) > button,
+      form.rounded-3xl[class~="bg-text/5"][class~="dark:bg-primary-soft"]
+        > .flex.flex-col:has(> [data-codex-escape-boundary]) > .flex.justify-end > button,
+      [data-sonner-toaster].codex-sonner-toaster [data-sonner-toast] button,
+      [data-codex-approval-surface] > form button):is(
+        .bg-primary-solid,
+        .border-default.bg-background-neutral-soft-alpha,
+        .border-transparent.text-tertiary,
+        .border-transparent.text-default[class~="bg-text/5"],
+        .border-default.bg-transparent.text-default),
+    [data-codex-approval-surface][data-dot-request-card] > form
+      button.w-full.bg-surface.text-default[class~="dark:bg-text/5"]) {
+    --color-text: var(--ds-action-ink, var(--ds-menu-glass-ink, var(--ds-text))) !important;
+    --color-text-secondary: var(--color-text) !important;
+    --color-text-primary-solid: var(--color-text) !important;
+    --color-ring: var(--color-text) !important;
+    background-color: var(--ds-menu-glass-fill) !important;
+    backdrop-filter: var(--ds-action-blur, var(--ds-menu-glass-blur)) !important;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent) !important;
+    color: var(--color-text) !important;
+  }
 
-html[data-dream-skin="active"] [data-codex-approval-surface] > form
-  button.bg-background-neutral-soft-alpha:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible, [data-state="open"]) {
-  background-color: light-dark(#e9edef, #474f5a) !important;
+  /* Share keeps its modal overlay for dismissal and focus, but the dialog
+     samples the same untinted backdrop as the toolbar popovers. */
+  html[data-dream-skin="active"] .codex-dialog-overlay:has(
+    ~ [role="dialog"].bg-surface-elevated-secondary [data-thread-user-message-navigation-content],
+    ~ [role="dialog"].bg-surface-elevated-secondary
+      .bg-primary-soft.border-secondary-outline.max-h-64 input[class~="placeholder:text-tertiary"]) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
 }
 
 html[data-dream-skin="active"] [data-ds-part="sidebar"] nav {
@@ -2073,6 +2111,91 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
     backdrop-filter: var(--ds-menu-override-blur, blur(24px)) !important;
     --tooltip-text-color: var(--ds-text);
     color: var(--ds-text) !important;
+  }
+
+  html[data-dream-skin="active"] [role="dialog"].codex-dialog:has(> .command-menu-dialog.contents > :is([cmdk-root], [data-cmdk-root])) {
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Legacy toasts wrap an alert in a second opaque surface. The inner card
+     owns the glass. The redesigned toast paints one surface directly. */
+  html[data-dream-skin="active"] [data-sonner-toaster].codex-sonner-toaster [data-sonner-toast]
+    :is([class^="surface-"], [class*=" surface-"]):has(> .alert-root) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Paint popup glass on the visible card, including native toasts. */
+  html[data-dream-skin="active"] :is(
+    [role="dialog"].codex-dialog > .command-menu-dialog.contents > :is([cmdk-root], [data-cmdk-root]),
+    [role="dialog"].bg-surface-elevated-secondary:not(.unified-search-dialog, [popover]:has(> [data-anchor-positioning])),
+    [role="dialog"].codex-dialog:is([class~="bg-surface-elevated-secondary/90"], [class~="bg-surface-elevated-secondary/70"]),
+    [role="dialog"].codex-dialog:is(.bg-surface.shadow-lg, .bg-surface-elevated.bg-clip-padding[class~="dark:bg-surface-tertiary"]),
+    [data-sonner-toaster].codex-sonner-toaster [data-sonner-toast] :is(
+      :is([class^="surface-"], [class*=" surface-"]) > .alert-root,
+      [class^="redesignedSurface-"], [class*=" redesignedSurface-"]),
+    [data-sonner-toaster].codex-sonner-toaster > [data-sonner-toast][data-styled="true"],
+    [data-codex-approval-surface],
+    [data-codex-composer-request-navigation].bg-surface-elevated-secondary) {
+    --color-text: var(--ds-menu-glass-ink, var(--ds-text)) !important;
+    --color-text-primary: var(--color-text) !important;
+    --color-text-secondary: var(--color-text) !important;
+    --color-text-tertiary: var(--color-text) !important;
+    --color-text-primary-ghost: var(--color-text) !important;
+    --color-text-primary-ghost-hover: var(--color-text) !important;
+    --color-text-secondary-ghost: var(--color-text) !important;
+    --color-text-secondary-ghost-hover: var(--color-text) !important;
+    --color-codex-description: var(--color-text) !important;
+    --tooltip-text-color: var(--color-text) !important;
+    --tooltip-background-color: var(--ds-menu-glass-fill) !important;
+    /* Its actions inherit the blurred backdrop and paint one more tint. */
+    --ds-action-blur: none;
+    --ds-action-ink: var(--ds-approval-action-ink);
+    background: var(--ds-menu-glass-fill) !important;
+    border-color: var(--ds-menu-glass-line) !important;
+    backdrop-filter: var(--ds-menu-glass-blur) !important;
+    color: var(--color-text) !important;
+  }
+
+  /* Keep a distinct field and bubble without covering the dialog's glass. */
+  html[data-dream-skin="active"] [role="dialog"] :is(
+    [data-thread-user-message-navigation-content] .bg-user-message,
+    .bg-primary-soft.border-secondary-outline.max-h-64:has(input[class~="placeholder:text-tertiary"]),
+    .bg-primary-soft.divide-y.divide-border.overflow-y-auto,
+    form input.h-9.rounded-md.bg-primary-soft.border-primary-outline,
+    form .h-10.rounded-xl.bg-primary-soft.border-default:is(input, :has(> input))) {
+    --color-text: var(--ds-menu-glass-ink, var(--ds-text));
+    --color-text-user-message: var(--color-text);
+    --color-text-tertiary: var(--color-text);
+    background-color: color-mix(in srgb, var(--color-text) 8%, transparent) !important;
+    color: var(--color-text) !important;
+  }
+
+  html[data-dream-skin="active"] [role="dialog"] :is(
+    .bg-primary-soft.border-secondary-outline.max-h-64 input[class~="placeholder:text-tertiary"],
+    form .h-10.rounded-xl.bg-primary-soft.border-default > input) {
+    background-color: transparent !important;
+    color: var(--ds-menu-glass-ink, var(--ds-text)) !important;
+    caret-color: currentColor !important;
+  }
+
+  html[data-dream-skin="active"] [role="dialog"] :is(
+    .bg-primary-soft.border-secondary-outline.max-h-64 input[class~="placeholder:text-tertiary"],
+    form input.h-9.rounded-md.bg-primary-soft.border-primary-outline,
+    form input.h-10.rounded-xl.bg-primary-soft.border-default,
+    form .h-10.rounded-xl.bg-primary-soft.border-default > input)::placeholder {
+    color: currentColor !important;
+    opacity: 1;
+  }
+
+  html[data-dream-skin="active"] [role="dialog"] :is(
+    form input.h-9.rounded-md.bg-primary-soft.border-primary-outline,
+    form .h-10.rounded-xl.bg-primary-soft.border-default:is(input, :has(> input)),
+    .bg-primary-soft.divide-y.divide-border.overflow-y-auto) {
+    --color-ring: var(--color-text);
+    --color-background-secondary-ghost-hover: color-mix(in srgb, currentColor 12%, transparent);
+    caret-color: currentColor;
   }
 
   /* At full transparency clear the native card and its sheen. Check idle

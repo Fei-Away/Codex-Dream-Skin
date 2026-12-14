@@ -79,6 +79,7 @@
     "--ds-wallpaper-overlay-rgb", "--ds-wallpaper-sidebar-alpha",
     "--ds-composer-override-color", "--ds-menu-override-color",
     "--ds-composer-override-blur", "--ds-menu-override-blur", "--ds-menu-override-alpha",
+    "--ds-menu-glass-ink", "--ds-approval-action-ink",
     "--dream-art-focus-x", "--dream-art-focus-y", "--dream-art-position",
     "--dream-skin-focus-x", "--dream-skin-focus-y", "--dream-skin-art-position",
     "--dream-skin-name", "--dream-skin-tagline", "--dream-skin-project-prefix",
@@ -356,9 +357,42 @@
   const overrideNumber = (value, maximum) => Number.isFinite(value) && value >= 0 && value <= maximum
     ? value : null;
 
+  const applyMenuGlass = (root, panel, text, background, composerAlpha, transparencyEnabled) => {
+    const tint = overrideColor(appearanceOverrides.menuColor)
+      ?? overrideColor(appearanceOverrides.composerColor) ?? panel;
+    const transparency = overrideNumber(appearanceOverrides.menuTransparency, 100);
+    const alpha = !transparencyEnabled ? 1 : transparency === null ? composerAlpha : (100 - transparency) / 100;
+    const candidates = [text, "#ffffff", "#000000"]
+      .map((ink) => ({ ink, rgb: parseRgb(ink) }))
+      .filter(({ rgb }) => rgb?.alpha === 1)
+      .map(({ ink, rgb }) => ({ ink, luminance: relativeLuminance(rgb) }));
+    const pickInk = (dark, light = dark) => candidates.find(({ luminance }) => {
+      const surface = clamp(luminance, dark, light);
+      return (Math.max(surface, luminance) + .05) / (Math.min(surface, luminance) + .05) >= 4.5;
+    })?.ink;
+    // Respect the exact alpha, including 0. For highly transparent glass no
+    // ink can contrast with every wallpaper, so fall back to the theme base.
+    const base = parseRgb(background) ?? { r: 0, g: 0, b: 0 };
+    // The wallpaper tint is painted below the glass. Include it when the
+    // configured underlying wallpaper is needed to resolve a readable ink.
+    const overlay = overrideColor(appearanceOverrides.overlayColor);
+    const overlayAlpha = (overrideNumber(appearanceOverrides.overlayOpacity, 100) ?? 35) / 100;
+    const wallpaper = compositeColor(overlay, base, overlayAlpha);
+    const pickGlassInk = (surfaceAlpha) => {
+      const [dark, light] = [0, 255].map((channel) => relativeLuminance(
+        compositeColor(tint, { r: channel, g: channel, b: channel }, surfaceAlpha),
+      ));
+      const tintedBase = relativeLuminance(compositeColor(tint, wallpaper, surfaceAlpha));
+      return pickInk(dark, light) ?? pickInk(tintedBase) ?? text;
+    };
+    setStyleProperty(root, "--ds-menu-glass-ink", pickGlassInk(alpha));
+    // Approval buttons paint the same tint over the already tinted card.
+    setStyleProperty(root, "--ds-approval-action-ink", pickGlassInk(alpha + (1 - alpha) * alpha));
+  };
+
   // Set private CSS values and mark the paint areas that need optional styling.
   // Opacity 0 removes the wallpaper tint; 0px disables that surface's filter.
-  const applyAppearanceOverrides = (root, sidebarTransparency, surfaceAlphas) => {
+  const applyAppearanceOverrides = (root, sidebarTransparency, surfaceAlphas, transparencyEnabled) => {
     const enabled = [];
     const overlay = overrideColor(appearanceOverrides.overlayColor);
     const opacity = overrideNumber(appearanceOverrides.overlayOpacity, 100) ?? 35;
@@ -372,9 +406,9 @@
       }
     }
     const menuTransparency = overrideNumber(appearanceOverrides.menuTransparency, 100);
-    if (menuTransparency !== null) {
+    if (menuTransparency !== null || !transparencyEnabled) {
       enabled.push("menu-alpha");
-      setStyleProperty(root, "--ds-menu-override-alpha", String((100 - menuTransparency) / 100));
+      setStyleProperty(root, "--ds-menu-override-alpha", String(transparencyEnabled ? (100 - menuTransparency) / 100 : 1));
     }
     for (const surface of ["composer", "menu"]) {
       const color = overrideColor(appearanceOverrides[`${surface}Color`]);
@@ -446,7 +480,7 @@
       surfaceAlphas[focused] = (100 - (overrideNumber(configured, 100) ?? 37)) / 100;
       setStyleProperty(root, `--ds-${key}-focused-alpha`, String(surfaceAlphas[focused]));
     }
-    applyAppearanceOverrides(root, overrideNumber(sidebarTransparency, 100), surfaceAlphas);
+    applyAppearanceOverrides(root, overrideNumber(sidebarTransparency, 100), surfaceAlphas, transparencyEnabled);
     setStyleProperty(root, "--ds-user-surface-alpha", String(panelAlpha));
     const uploadAlphas = {
       "--ds-upload-panel-alpha": panelAlpha,
@@ -491,6 +525,7 @@
     for (const [name, value] of Object.entries(variables)) {
       if (typeof value === "string" && value) setStyleProperty(root, name, value);
     }
+    applyMenuGlass(root, variables["--ds-panel"], variables["--ds-text"], variables["--ds-bg"], surfaceAlphas.composer, transparencyEnabled);
     if (overrideColor(appearanceOverrides.textColor)) setStyleProperty(root, "--ds-base-text", pick("text"));
     if (overrideColor(appearanceOverrides.mutedColor)) setStyleProperty(root, "--ds-base-muted", pick("muted"));
     if (accentOverride || explicit.has("accent")) {
