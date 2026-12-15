@@ -768,6 +768,17 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal((css.match(/--ds-native-window-backdrop-color: transparent;/g) ?? []).length,
     wallpaperRules.length + overlayWallpaper.length, "Only full-window wallpaper routes may clear the native backdrop");
 
+  const nativeFrameRule = [...css.matchAll(/([^{}]*\[data-app-shell-frame="true"\][^{}]*)\{([^{}]*)\}/g)]
+    .find(([, selector]) => selector.includes('[data-codex-window-type="electron"]'));
+  assert.match(nativeFrameRule?.[1] ?? "",
+    /html\[data-dream-skin="active"\]\[data-codex-window-type="electron"\] \[data-app-shell-frame="true"\],/,
+    "The Electron frame can paint independently of the page-surface flag");
+  assert.equal(nativeFrameRule[2].trim(), "background: transparent !important;",
+    "Frame cleanup must preserve layout and leave backdrop filters to their own surfaces");
+  assert.match(css,
+    /html\[data-dream-skin="active"\]\[data-codex-window-type="electron"\]\s+\[data-app-shell-frame="true"\]\[data-app-shell-page-surface="true"\] > \[data-app-shell-workspace-row\]\s*\{\s*background-color: transparent !important;\s*\}/,
+    "The native workspace row paints a separate background across both panels");
+
   // Every home/project selector must stay behind the root skin gate.  A
   // marker-class-to-:has() conversion must never leave native layout rules
   // active after pause/restore.
