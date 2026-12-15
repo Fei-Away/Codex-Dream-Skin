@@ -231,8 +231,9 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ {
 
 html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ nav { background: transparent !important; }
 
-/* 26.930 adds native paint behind both skin scrims. Clear these structural
-   surfaces so the wallpaper remains visible without weakening text contrast. */
+/* Desktop shells paint both the frame and the page. The frame can still
+   cover the wallpaper when the page-surface flag is false. */
+html[data-dream-skin="active"][data-codex-window-type="electron"] [data-app-shell-frame="true"],
 html[data-dream-skin="active"] [data-app-shell-page-surface="true"],
 html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ .sidebar-navigation {
   background: transparent !important;
@@ -243,6 +244,13 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ .sidebar-navigation
 html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_WINDOW_BACKDROP__,
 html[data-dream-skin="active"] __DREAM_SELECTOR_NATIVE_SURFACE_BACKING__ {
   background: transparent !important;
+}
+
+/* New Electron page layouts also fill the row spanning the sidebar and main
+   surface with the native docked-sidebar color. Keep that shared row clear. */
+html[data-dream-skin="active"][data-codex-window-type="electron"]
+  [data-app-shell-frame="true"][data-app-shell-page-surface="true"] > [data-app-shell-workspace-row] {
+  background-color: transparent !important;
 }
 
 html[data-dream-skin="active"] __DREAM_SELECTOR_LEFT_PANEL__ button,
