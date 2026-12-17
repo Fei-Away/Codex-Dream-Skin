@@ -1,5 +1,13 @@
 # Windows Changelog
 
+## 1.6.0-beta.3 (Pre-release)
+
+- 修复换肤验证成功后管理器仍长时间无法操作的问题。换肤期间请求关闭会在操作结束后生效，同时修复从 PowerShell 7 启动时校验命令加载失败的问题（[#509](https://github.com/Fei-Away/Codex-Dream-Skin/issues/509)）。
+- 点击任务和提问通知会回到发出通知的换肤会话，保留配置隔离。窗口重载后自动恢复主题和通知。静音设置继续生效，开启声音时使用 Windows 提示音（[#508](https://github.com/Fei-Away/Codex-Dream-Skin/issues/508)）。
+- 主题库底栏集中显示选中主题及常用操作，复用缩略图，并减少同一次换肤中重复的图片校验。
+- 修复 Markdown 表格的复制和展开按钮淡出后仍残留半透明方块的问题，保留键盘焦点提示（[#506](https://github.com/Fei-Away/Codex-Dream-Skin/issues/506)）。
+- [v1.6.0-beta.3 完整发布说明](../docs/releases/v1.6.0-beta.3.md)
+
 ## 1.6.0-beta.2 (Pre-release)
 
 - Windows 无运行时行为变更，仅同步版本号以配合 macOS 预发布版本号解析热修复；完整说明见 [v1.6.0-beta.2 发布说明](../docs/releases/v1.6.0-beta.2.md)。
