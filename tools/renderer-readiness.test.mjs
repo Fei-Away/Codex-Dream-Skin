@@ -67,7 +67,9 @@ test("both packaged trees require the generated readiness module at startup", as
         if (!/\.(mjs|json)$/.test(filename)) continue;
         await fs.copyFile(new URL(`assets/${filename}`, platformRoot), path.join(bundle, "assets", filename));
       }
-      for (const filename of ["injector.mjs", "image-metadata.mjs"]) {
+      const scripts = ["injector.mjs", "image-metadata.mjs"];
+      if (platform === "windows") scripts.push("notifications.mjs");
+      for (const filename of scripts) {
         await fs.copyFile(new URL(`scripts/${filename}`, platformRoot), path.join(bundle, "scripts", filename));
       }
       const injector = pathToFileURL(path.join(bundle, "scripts", "injector.mjs")).href;
