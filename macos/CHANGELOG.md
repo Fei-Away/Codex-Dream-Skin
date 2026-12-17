@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0-beta.3 (Pre-release)
+
+- 修复 Markdown 表格的复制和展开按钮淡出后仍残留半透明方块的问题，保留键盘焦点提示（[#506](https://github.com/Fei-Away/Codex-Dream-Skin/issues/506)）。
+- [v1.6.0-beta.3 完整发布说明](../docs/releases/v1.6.0-beta.3.md)
+
 ## 1.6.0-beta.2 (Pre-release)
 
 - 修复 macOS 菜单栏客户端内置引擎安装器在读取 `-beta.N` / `-alpha.N` / `-rc.N` 预发布版本号时误报「安装资源损坏：App 内的版本信息无效，请重新下载。」并中断首次引擎部署及 `dreamskin://` 一键换肤的问题（`SemanticVersion` 现已完整支持预发布语义版本解析与排序）。
