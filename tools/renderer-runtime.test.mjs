@@ -605,15 +605,17 @@ export async function runRendererRuntimeTest(assetRoot) {
     assert.ok(rule[2].includes(`${property}: rgb(var(--ds-${panel}-rgb) / var(--ds-upload-${alpha}-alpha, 1)) !important;`),
       `${target} must preserve declared alpha and otherwise remain opaque`);
   }
-  for (const target of ['[data-markdown-copy="code-block"]', '[data-markdown-table="true"] [data-block-actions="true"]']) {
-    const themedBackgrounds = popupRules.filter((rule) => rule[1].trim().endsWith(target)
-      && /(?:^|;)\s*background:\s*rgb\(/.test(rule[2]));
-    assert.equal(themedBackgrounds.length, 1, `${target} must use one unified theme background rule`);
-    assert.equal(themedBackgrounds[0][1].replace(/\s+/g, " ").trim(), `html[data-dream-skin="active"] ${target}`,
-      "Markdown surfaces must follow the skin palette in matching and mismatched native appearances, with or without uploaded alpha");
-    assert.ok(themedBackgrounds[0][2].includes('background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, 1)) !important;'),
-      "Code blocks and table toolbars must preserve panelAlt alpha, defaulting to opaque when absent");
-  }
+  const codeBackgrounds = popupRules.filter((rule) => rule[1].trim().endsWith('[data-markdown-copy="code-block"]')
+    && /(?:^|;)\s*background:\s*rgb\(/.test(rule[2]));
+  assert.equal(codeBackgrounds.length, 1);
+  assert.equal(codeBackgrounds[0][1].trim(), 'html[data-dream-skin="active"] [data-markdown-copy="code-block"]');
+  assert.ok(codeBackgrounds[0][2].includes('background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, 1)) !important;'),
+    "Code blocks must preserve panelAlt alpha, defaulting to opaque when absent");
+  const tableActions = popupRules.filter((rule) => rule[1].trim().endsWith('[data-markdown-table="true"] [data-block-actions="true"]'));
+  assert.equal(tableActions.length, 1);
+  assert.match(tableActions[0][2], /background:\s*transparent\s*!important/, "Hidden table buttons must leave no painted rectangle");
+  assert.match(tableActions[0][2], /box-shadow:\s*none\s*!important/, "The wrapper must not outline the fading buttons");
+  assert.match(tableActions[0][2], /--color-text-tertiary:\s*var\(--ds-text\)/);
   const popupNeutral = popupRules.find((rule) => rule[1].includes('[role="menu"]')
     && rule[1].includes('[data-markdown-copy="code-block"]')
     && /--color-text-primary:\s*var\(--ds-text\)/.test(rule[2]));

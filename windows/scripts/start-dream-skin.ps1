@@ -102,6 +102,7 @@ $themeSelectionTransaction = $null
 try {
   $operationLock = Enter-DreamSkinOperationLock `
     -TimeoutMilliseconds $OperationLockTimeoutMilliseconds
+  $script:DreamSkinApplyImages = @{}
   Assert-DreamSkinPort -Port $Port
   if ($SavedThemeDirectory -and $ForegroundInjector) {
     throw 'Saved-theme selection requires the verified background startup operation.'
@@ -782,5 +783,6 @@ try {
   }
   throw $startError
 } finally {
+  $script:DreamSkinApplyImages = $null
   if ($null -ne $operationLock) { Exit-DreamSkinOperationLock -Mutex $operationLock }
 }

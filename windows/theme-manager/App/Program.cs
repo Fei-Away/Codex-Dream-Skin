@@ -6,8 +6,15 @@ namespace DreamSkin.ThemeManager;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--notification-host"])
+        {
+            var worker = new Thread(NotificationHost.Run);
+            worker.Start();
+            worker.Join();
+            return;
+        }
         using var instance = new SingleInstance();
         if (!instance.IsPrimary) return;
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -33,7 +40,7 @@ internal sealed class ManagerForm : Form
     internal static bool UsesChinese(string? language, CultureInfo culture) => language?.Trim().ToLowerInvariant() switch
     { "zh" or "zh-cn" => true, "en" or "en-us" => false, _ => culture.TwoLetterISOLanguageName == "zh" };
     private readonly Icon? ownedIcon;
-    private readonly ThemeStore store = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CodexDreamSkin"));
+    private readonly ThemeStore store;
     private readonly NativeEngine engine;
     private readonly AppAutoUpdater updater;
     private readonly CancellationTokenSource lifetime = new();
@@ -57,11 +64,19 @@ internal sealed class ManagerForm : Form
     private readonly Button customizeNav = NativeUi.ActionButton("");
     private readonly Button libraryNav = NativeUi.ActionButton("");
     private readonly Button pause = NativeUi.ActionButton("");
-    private readonly Button apply = NativeUi.ActionButton("");
-    private readonly Button customize = NativeUi.ActionButton("");
-    private readonly Button delete = NativeUi.ActionButton("");
-    private readonly TextBox search = new() { Width = 220, PlaceholderText = "" };
-    private readonly WallpaperPreview wallpaper = new() { Dock = DockStyle.Fill };
+    private readonly LibraryButton apply = new() { Primary = true };
+    private readonly LibraryButton customize = new();
+    private readonly LibraryButton previewButton = new();
+    private readonly LibraryButton more = new();
+    private readonly ContextMenuStrip themeMenu = new() { ShowImageMargin = false };
+    private readonly ToolStripMenuItem delete = new();
+    private readonly Font titleFont = new("Segoe UI", 16, FontStyle.Bold);
+    private readonly Font emphasisFont = new("Segoe UI", 11, FontStyle.Bold);
+    private readonly PictureBox logo = new() { Size = new Size(28, 28), SizeMode = PictureBoxSizeMode.Zoom, Margin = Padding.Empty };
+    private readonly Label librarySection = NativeUi.Label("");
+    private readonly Label exploreSection = NativeUi.Label("");
+    private readonly TextBox search = new();
+    private readonly PictureBox wallpaper = new() { SizeMode = PictureBoxSizeMode.Zoom };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 2000 };
     private readonly System.Windows.Forms.Timer updatesTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private IReadOnlyList<SavedTheme> themes = [];
@@ -70,6 +85,7 @@ internal sealed class ManagerForm : Form
     private bool busy;
     private bool updating;
     private bool closeReady;
+    private bool closeAfterOperation;
     private bool closingWindow;
     private bool updateReady;
     private bool systemDark;
@@ -79,8 +95,9 @@ internal sealed class ManagerForm : Form
     private CancellationTokenSource? updateCancellation;
     private string T(string en, string zh) => chinese ? zh : en;
 
-    internal ManagerForm()
+    internal ManagerForm(ThemeStore? themeStore = null)
     {
+        store = themeStore ?? new ThemeStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CodexDreamSkin"));
         engine = new NativeEngine(store); updater = new AppAutoUpdater(Path.Combine(store.Root, "updates"));
         try { settings = ClientSettings.Read(store.Root); } catch { settings = new ClientSettings { BackgroundUpdates = false }; }
         chinese = UsesChinese(Environment.GetEnvironmentVariable("DREAMSKIN_LANG") ?? settings.Language, CultureInfo.CurrentUICulture);
@@ -88,7 +105,7 @@ internal sealed class ManagerForm : Form
         Text = T("DreamSkin · My Themes", "DreamSkin · 我的主题");
         ownedIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Icon = ownedIcon;
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96);
-        ClientSize = new Size(1180, 790); MinimumSize = new Size(920, 650); StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(1120, 656); MinimumSize = new Size(920, 650); StartPosition = FormStartPosition.CenterScreen;
         NativeUi.FitOnLoad(this);
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 216)); shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); shell.Controls.Add(sidebar, 0, 0); shell.Controls.Add(content, 1, 0); Controls.Add(shell);
@@ -116,7 +133,13 @@ internal sealed class ManagerForm : Form
         {
             if (closeReady) return;
             e.Cancel = true;
-            if (closingWindow || busy) return;
+            if (closingWindow) return;
+            if (busy)
+            {
+                closeAfterOperation = true;
+                status.Text = T("Finishing the current operation before closing…", "当前操作结束后将关闭窗口…");
+                return;
+            }
             closingWindow = true;
             if (!await LeaveEditorAsync()) { closingWindow = false; return; }
             lifetime.Cancel(); closeReady = true; Close();
@@ -127,21 +150,27 @@ internal sealed class ManagerForm : Form
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = new Padding(0) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var nav = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        var brand = NativeUi.Label("◈  DreamSkin"); brand.Margin = new Padding(8, 0, 0, 20); nav.Controls.Add(brand);
-        nav.Controls.Add(NativeUi.Label(T("LIBRARY", "主题库")));
+        var header = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(8, 0, 0, 24) };
+        logo.Image = ownedIcon?.ToBitmap();
+        if (logo.Image != null) header.Controls.Add(logo);
+        var brand = NativeUi.Label("DreamSkin"); brand.Font = emphasisFont; brand.Margin = new Padding(8, 4, 0, 0);
+        header.Controls.Add(brand); nav.Controls.Add(header);
+        librarySection.Text = T("LIBRARY", "主题库"); librarySection.Font = utilityFont;
+        librarySection.Margin = new Padding(10, 0, 0, 6); nav.Controls.Add(librarySection);
         void Nav(Button button, string title, Action action)
         {
             button.Text = title; button.TextAlign = ContentAlignment.MiddleLeft; button.AutoSize = false; button.Height = 36; button.Width = 184; button.Margin = new Padding(0, 2, 0, 2);
             button.Click += (_, _) => action(); nav.Controls.Add(button);
         }
         Nav(libraryNav, T("My Themes", "我的主题"), async () => await NavigateAsync("library"));
-        count.Margin = new Padding(3); count.AutoSize = true; count.Padding = new Padding(6, 2, 6, 2);
-        var libraryRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = 184, Margin = new Padding(0) };
+        count.Margin = new Padding(0, 2, 0, 2); count.TextAlign = ContentAlignment.MiddleCenter; count.Dock = DockStyle.Fill; count.AutoSize = true; count.Padding = new Padding(6, 2, 6, 2);
+        var libraryRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = false, Height = 40, Width = 184, Margin = new Padding(0) };
         libraryRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); libraryRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         nav.Controls.Remove(libraryNav); libraryNav.Dock = DockStyle.Fill;
         libraryRow.Controls.Add(libraryNav, 0, 0); libraryRow.Controls.Add(count, 1, 0); nav.Controls.Add(libraryRow);
-        Nav(customizeNav, T("   Customize", "   自定义外观"), async () => await EditSelectedAsync()); customizeNav.Visible = false;
-        var section = NativeUi.Label(T("EXPLORE & HELP", "发现与帮助")); section.Margin = new Padding(0, 18, 0, 8); nav.Controls.Add(section);
+        Nav(customizeNav, T("Customize", "自定义外观"), async () => await EditSelectedAsync()); customizeNav.Visible = false;
+        exploreSection.Text = T("EXPLORE & HELP", "发现与帮助"); exploreSection.Font = utilityFont;
+        exploreSection.Margin = new Padding(10, 22, 0, 6); nav.Controls.Add(exploreSection);
         Nav(NativeUi.ActionButton(""), T("Theme Gallery  ↗", "主题广场  ↗"), () => Open("https://dreamskin.cc/gallery"));
         Nav(NativeUi.ActionButton(""), T("Online Studio  ↗", "在线 Studio  ↗"), () => Open("https://dreamskin.cc/studio"));
         Nav(NativeUi.ActionButton(""), T("User Guide", "使用指南"), async () => await NavigateAsync("guide"));
@@ -153,8 +182,8 @@ internal sealed class ManagerForm : Form
         var sessionContent = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         sessionStatus.MaximumSize = new Size(145, 0); sessionTheme.MaximumSize = new Size(145, 0);
         sessionContent.Controls.Add(sessionStatus); sessionContent.Controls.Add(sessionTheme);
-        var open = NativeUi.ActionButton(T("Open Codex", "打开 Codex")); open.Click += async (_, _) => await ApplyAsync(null); sessionContent.Controls.Add(open);
-        pause.Text = T("Pause", "暂停"); pause.Click += async (_, _) => await OperateAsync(async () => { await engine.InvokeAsync(File.Exists(Path.Combine(store.Root, "paused")) ? "Resume" : "Pause"); }, T("Theme state updated.", "主题状态已更新。")); sessionContent.Controls.Add(pause);
+        var open = new LibraryButton { Text = T("Open Codex", "打开 Codex"), MinimumSize = new Size(132, 32), Margin = new Padding(0, 5, 0, 4) }; open.Click += async (_, _) => await ApplyAsync(null); sessionContent.Controls.Add(open);
+        pause.MinimumSize = new Size(132, 30); pause.Text = T("Pause", "暂停"); pause.Click += async (_, _) => await OperateAsync(async () => { await engine.InvokeAsync(File.Exists(Path.Combine(store.Root, "paused")) ? "Resume" : "Pause"); }, T("Theme state updated.", "主题状态已更新。")); sessionContent.Controls.Add(pause);
         session.Controls.Add(sessionContent); bottom.Controls.Add(session);
         var settingsButton = NativeUi.ActionButton(T("Settings & Maintenance", "设置与维护")); settingsButton.Dock = DockStyle.Fill; settingsButton.Click += async (_, _) => await NavigateAsync("settings"); bottom.Controls.Add(settingsButton);
         var utilities = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 12, 0, 0) };
@@ -168,34 +197,67 @@ internal sealed class ManagerForm : Form
     }
     private void BuildLibrary()
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8, 20, 8, 12) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(4, 20, 4, 12) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(12, 0, 12, 12) };
-        toolbar.Controls.Add(NativeUi.Label(T("My Themes", "我的主题")));
-        search.PlaceholderText = T("Search themes", "搜索主题"); search.AccessibleName = search.PlaceholderText; search.Margin = new Padding(12, 2, 12, 0); search.TextChanged += (_, _) => Filter(); toolbar.Controls.Add(search);
-        var import = NativeUi.ActionButton(T("Import ZIP…", "导入 ZIP…")); import.Click += async (_, _) => await ImportAsync(false); toolbar.Controls.Add(import);
-        var image = NativeUi.ActionButton(T("New from image…", "从图片新建…")); image.Margin = new Padding(8, 0, 0, 0); image.Click += async (_, _) => await ImportAsync(true); toolbar.Controls.Add(image);
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 102));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 1, Margin = new Padding(20, 0, 20, 4) };
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 3; i++) toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var heading = NativeUi.Label(T("My Themes", "我的主题"));
+        heading.Font = titleFont; heading.Anchor = AnchorStyles.Left; heading.Margin = Padding.Empty;
+        toolbar.Controls.Add(heading, 0, 0);
+        var searchBox = new RoundedPanel { Width = 196, Height = 36, Padding = new Padding(12, 8, 12, 6), Margin = new Padding(0, 0, 4, 0), Anchor = AnchorStyles.None };
+        search.PlaceholderText = T("Search themes", "搜索主题"); search.AccessibleName = search.PlaceholderText;
+        search.BorderStyle = BorderStyle.None; search.Dock = DockStyle.Fill; search.TextChanged += (_, _) => Filter();
+        searchBox.Controls.Add(search); searchBox.Click += (_, _) => search.Focus();
+        toolbar.Controls.Add(searchBox, 1, 0);
+        var import = new LibraryButton { Text = T("Import ZIP", "导入 ZIP") };
+        import.Click += async (_, _) => await ImportAsync(false); toolbar.Controls.Add(import, 2, 0);
+        var image = new LibraryButton { Text = T("＋  New from image", "＋  从图片新建") };
+        image.Click += async (_, _) => await ImportAsync(true); toolbar.Controls.Add(image, 3, 0);
         layout.Controls.Add(toolbar, 0, 0);
-        gallery.SelectionChanged += UpdateSelection; gallery.OpenPreview += QuickLook; gallery.ApplySelection += async () => await ApplyAsync(gallery.Selected?.Theme);
+        gallery.Margin = Padding.Empty; gallery.SelectionChanged += UpdateSelection; gallery.OpenPreview += QuickLook;
+        gallery.ApplySelection += async () => await ApplyAsync(gallery.Selected?.Theme);
         layout.Controls.Add(gallery, 0, 1);
-        var dock = new RoundedPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(14), Margin = new Padding(12, 8, 12, 8) };
-        var dockContent = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2 };
-        dockContent.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 134)); dockContent.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        wallpaper.Size = new Size(124, 76); wallpaper.MinimumSize = new Size(124, 76); dockContent.Controls.Add(wallpaper, 0, 0); dockContent.SetRowSpan(wallpaper, 2);
-        var labels = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        selectionName.MaximumSize = new Size(450, 0); selectionState.MaximumSize = new Size(450, 0); labels.Controls.Add(selectionName); labels.Controls.Add(selectionState); dockContent.Controls.Add(labels, 1, 0);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        void Action(Button button, string title, Action handler) { button.Text = title; button.MinimumSize = Size.Empty; button.Margin = new Padding(0, 4, 6, 0); button.Click += (_, _) => handler(); actions.Controls.Add(button); }
-        Action(apply, T("Apply Theme", "应用主题"), async () => await ApplyAsync(gallery.Selected?.Theme));
-        Action(customize, T("Customize", "自定义外观"), async () => await EditSelectedAsync());
-        Action(NativeUi.ActionButton(""), T("Preview", "预览"), QuickLook);
-        Action(NativeUi.ActionButton(""), T("Rename", "重命名"), Rename);
-        Action(NativeUi.ActionButton(""), T("Export ZIP", "导出 ZIP"), async () => await ExportAsync());
-        Action(NativeUi.ActionButton(""), T("Show in Explorer", "在资源管理器显示"), () => { if (gallery.Selected != null) Open(gallery.Selected.Theme.Directory); });
-        Action(delete, T("Delete…", "删除…"), DeleteSelected);
-        dockContent.Controls.Add(actions, 1, 1); dock.Controls.Add(dockContent); layout.Controls.Add(dock, 0, 2);
-        status.MaximumSize = new Size(700, 0); status.Margin = new Padding(14, 0, 14, 0); layout.Controls.Add(status, 0, 3); library.Controls.Add(layout);
+
+        var dock = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(16, 12, 16, 12), Margin = new Padding(20, 6, 20, 6) };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 2, Margin = Padding.Empty };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 4; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        wallpaper.Size = new Size(80, 50); wallpaper.Anchor = AnchorStyles.Left; wallpaper.Margin = Padding.Empty;
+        bar.Controls.Add(wallpaper, 0, 0); bar.SetRowSpan(wallpaper, 2);
+        selectionName.Font = emphasisFont; selectionState.Font = utilityFont;
+        foreach (var label in new[] { selectionName, selectionState })
+        {
+            label.AutoSize = false; label.AutoEllipsis = true; label.Dock = DockStyle.Fill;
+            label.Margin = new Padding(0, 2, 6, 2);
+        }
+        selectionName.TextAlign = ContentAlignment.BottomLeft;
+        bar.Controls.Add(selectionName, 1, 0); bar.Controls.Add(selectionState, 1, 1);
+        void Action(Button button, int column, string title, Action handler)
+        {
+            button.Text = title; button.Click += (_, _) => handler();
+            bar.Controls.Add(button, column, 0); bar.SetRowSpan(button, 2);
+        }
+        Action(more, 2, "•••", () => themeMenu.Show(more, new Point(more.Width, 0), ToolStripDropDownDirection.AboveLeft));
+        more.AccessibleName = T("More theme actions", "更多主题操作");
+        themeMenu.Items.Add(T("Rename", "重命名"), null, (_, _) => Rename());
+        themeMenu.Items.Add(T("Export ZIP", "导出 ZIP"), null, async (_, _) => await ExportAsync());
+        themeMenu.Items.Add(T("Show in Explorer", "在资源管理器显示"), null, (_, _) => { if (gallery.Selected != null) Open(gallery.Selected.Theme.Directory); });
+        themeMenu.Items.Add(new ToolStripSeparator());
+        delete.Text = T("Delete…", "删除…"); delete.Click += (_, _) => DeleteSelected(); themeMenu.Items.Add(delete);
+        Action(previewButton, 3, T("Preview", "预览"), QuickLook);
+        Action(customize, 4, T("Customize", "自定义外观"), async () => await EditSelectedAsync());
+        Action(apply, 5, T("Apply Theme", "应用主题"), async () => await ApplyAsync(gallery.Selected?.Theme));
+        dock.Controls.Add(bar); layout.Controls.Add(dock, 0, 2);
+        status.Font = utilityFont; status.MaximumSize = new Size(700, 0); status.Margin = new Padding(22, 0, 22, 0);
+        layout.Controls.Add(status, 0, 3); library.Controls.Add(layout);
     }
     private void RefreshStore(bool force)
     {
@@ -203,9 +265,10 @@ internal sealed class ManagerForm : Form
         try
         {
             active = store.Active(); themes = store.List();
-            var next = string.Join("|", themes.Select(theme => theme.Id + ":" + theme.Name)) + ":" + active?.Id + ":" + File.Exists(Path.Combine(store.Root, "paused"));
-            sessionStatus.Text = File.Exists(Path.Combine(store.Root, "paused")) ? T("Theme paused", "主题已暂停") : active == null ? T("Ready to customize", "准备好自定义") : T("● Codex configured", "● Codex 已配置");
-            sessionTheme.Text = active?.Name ?? T("Choose a theme", "选择一个主题"); pause.Text = File.Exists(Path.Combine(store.Root, "paused")) ? T("Resume", "继续") : T("Pause", "暂停");
+            var paused = File.Exists(Path.Combine(store.Root, "paused"));
+            var next = string.Join("|", themes.Select(theme => theme.Id + ":" + theme.Name)) + ":" + active?.Id + ":" + paused;
+            sessionStatus.Text = paused ? T("Theme paused", "主题已暂停") : active == null ? T("Ready to customize", "准备好自定义") : T("● Codex configured", "● Codex 已配置");
+            sessionTheme.Text = active?.Name ?? T("Choose a theme", "选择一个主题"); pause.Text = paused ? T("Resume", "继续") : T("Pause", "暂停");
             count.Text = themes.Count.ToString(CultureInfo.CurrentCulture); customizeNav.Visible = active != null || editor != null;
             if (!force && next == fingerprint) return;
             fingerprint = next; if (force) gallery.ClearImages(); Filter();
@@ -227,10 +290,15 @@ internal sealed class ManagerForm : Form
     {
         var row = gallery.Selected;
         selectionName.Text = row?.Theme.Name ?? T("Your next workspace", "你的下一个工作空间");
-        wallpaper.SetSource(row?.Artwork, T("No wallpaper preview", "暂无壁纸预览"));
-        var metadata = wallpaper.Metadata;
+        var artwork = gallery.Thumbnail(row?.Artwork);
+        var old = wallpaper.Image;
+        // The gallery can evict its cached bitmap while scrolling.
+        wallpaper.Image = artwork?.CreateSwatch();
+        old?.Dispose();
+        var metadata = artwork?.Metadata;
+        wallpaper.AccessibleName = row?.Theme.Name ?? T("No wallpaper preview", "暂无壁纸预览");
         selectionState.Text = row == null ? T("Importing saves a theme without applying it.", "导入仅保存主题，不会自动应用。") : row.State + (metadata == null ? "" : $" · {metadata.Width} × {metadata.Height} · {metadata.Format}");
-        apply.Enabled = customize.Enabled = row != null && !busy; delete.Enabled = row != null && row.Theme.Id != active?.Id && !busy;
+        more.Enabled = previewButton.Enabled = apply.Enabled = customize.Enabled = row != null && !busy; delete.Enabled = row != null && row.Theme.Id != active?.Id && !busy;
     }
     private async Task NavigateAsync(string destination)
     {
@@ -268,13 +336,31 @@ internal sealed class ManagerForm : Form
         }
         await current.ClosePreviewAsync(); editor = null; content.Controls.Remove(current); current.Dispose(); return true;
     }
-    private async Task OperateAsync(Func<Task> operation, string success)
+    internal async Task OperateAsync(Func<Task> operation, string success)
     {
         if (busy) return;
         busy = true; shell.Enabled = false;
+        status.Text = T("Working…", "正在处理…");
         try { await operation(); status.Text = success; }
-        catch { ShowError(T("The operation did not complete. Your saved themes are preserved; retry or check the runtime from Settings.", "操作未完成，已保存主题仍保留。请重试或从设置中检查运行时。")); }
-        finally { busy = false; if (!IsDisposed) { shell.Enabled = true; RefreshStore(true); } }
+        catch
+        {
+            status.Text = T("The operation did not complete. Your saved themes are preserved. Try again or check the runtime in Settings.", "操作未完成，已保存主题仍保留。请重试或从设置中检查运行时。");
+            ShowError(status.Text);
+        }
+        finally
+        {
+            busy = false;
+            if (!IsDisposed)
+            {
+                shell.Enabled = true;
+                if (closeAfterOperation)
+                {
+                    closeAfterOperation = false;
+                    BeginInvoke((Action)Close);
+                }
+                else RefreshStore(true);
+            }
+        }
     }
     private async Task ApplyAsync(SavedTheme? theme)
     {
@@ -333,6 +419,11 @@ internal sealed class ManagerForm : Form
             control.BackColor = background;
             foreach (Control child in control.Controls) Apply(child, control is RoundedPanel ? ClientPalette.Current.Card : background);
         }
+        var palette = ClientPalette.Current;
+        librarySection.ForeColor = exploreSection.ForeColor = sessionTheme.ForeColor = selectionState.ForeColor = palette.Muted;
+        sessionStatus.ForeColor = palette.Accent;
+        libraryNav.ForeColor = page == "library" ? palette.Accent : palette.Text;
+        themeMenu.BackColor = palette.Card; themeMenu.ForeColor = palette.Text;
         Apply(sidebar, ClientPalette.Current.Sidebar); count.BackColor = ClientPalette.Current.Selected; count.ForeColor = ClientPalette.Current.Accent; libraryNav.BackColor = page == "library" ? ClientPalette.Current.Selected : ClientPalette.Current.Sidebar;
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -343,7 +434,16 @@ internal sealed class ManagerForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { lifetime.Cancel(); refreshTimer.Dispose(); updatesTimer.Dispose(); updater.Dispose(); lifetime.Dispose(); library.Dispose(); utilityFont.Dispose(); updateStatus.Dispose(); updateProgress.Dispose(); installUpdate.Dispose(); ownedIcon?.Dispose(); }
+        // Closing the main window and leaving the using scope both dispose it.
+        if (disposing && !IsDisposed)
+        {
+            lifetime.Cancel();
+            refreshTimer.Dispose(); updatesTimer.Dispose(); updater.Dispose(); lifetime.Dispose();
+            themeMenu.Dispose(); logo.Image?.Dispose(); logo.Dispose(); wallpaper.Image?.Dispose();
+            titleFont.Dispose(); emphasisFont.Dispose();
+            library.Dispose(); utilityFont.Dispose(); updateStatus.Dispose(); updateProgress.Dispose();
+            installUpdate.Dispose(); ownedIcon?.Dispose();
+        }
         base.Dispose(disposing);
     }
     private Panel Page(out TableLayoutPanel body)
@@ -453,10 +553,8 @@ internal sealed class ManagerForm : Form
         {
             var arguments = restore ? uninstall ? new[] { "-PromptRestart", "-Uninstall" } : new[] { "-PromptRestart" } : Array.Empty<string>();
             var info = engine.Script(restore ? "restore-dream-skin.ps1" : "verify-dream-skin.ps1", arguments);
-            info.CreateNoWindow = false; info.RedirectStandardOutput = false; info.RedirectStandardError = false;
-            info.StandardOutputEncoding = null; info.StandardErrorEncoding = null;
-            using var process = System.Diagnostics.Process.Start(info) ?? throw new StoreException("operationFailed");
-            await process.WaitForExitAsync(); if (process.ExitCode != 0) throw new StoreException("operationFailed");
+            info.CreateNoWindow = false;
+            await NativeEngine.RunForExitAsync(info);
         }, T("Maintenance finished.", "维护已完成。"));
     }
     private async Task RepairAsync()
@@ -466,8 +564,7 @@ internal sealed class ManagerForm : Form
         try
         {
             var info = engine.Script("install-dream-skin.ps1");
-            info.CreateNoWindow = false; info.RedirectStandardOutput = false; info.RedirectStandardError = false;
-            info.StandardOutputEncoding = null; info.StandardErrorEncoding = null;
+            info.CreateNoWindow = false;
             info.ArgumentList.Insert(0, "-NoExit");
             using var process = System.Diagnostics.Process.Start(info) ?? throw new StoreException("operationFailed");
             closeReady = true; lifetime.Cancel(); Close();

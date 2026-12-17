@@ -1750,13 +1750,12 @@ html[data-dream-skin="active"] [data-markdown-copy="code-block"] {
   background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, 1)) !important;
   border-color: rgb(var(--ds-text-rgb) / .24) !important;
 }
-/* All Markdown surfaces use the uploaded palette, independently of native
-   appearance. Missing explicit alpha means an opaque surface. */
+/* Only the native buttons fade out. Painting their wrapper leaves a rectangle. */
 html[data-dream-skin="active"] [data-markdown-table="true"] [data-block-actions="true"] {
-  background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, 1)) !important;
+  background: transparent !important;
   color: var(--ds-text);
   --color-text-tertiary: var(--ds-text);
-  box-shadow: inset 0 0 0 1px rgb(var(--ds-text-rgb) / .24);
+  box-shadow: none !important;
 }
 html[data-dream-skin="active"] [data-markdown-copy="code-block"] code {
   color: var(--ds-text) !important;

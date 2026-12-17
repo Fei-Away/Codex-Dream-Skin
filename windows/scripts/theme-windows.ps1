@@ -3,6 +3,7 @@
 }
 
 $script:DreamSkinMaxImageBytes = 10 * 1024 * 1024
+$script:DreamSkinApplyImages = $null
 $script:DreamSkinMaxThemeArchiveBytes = 32 * 1024 * 1024
 $script:DreamSkinMaxThemeArchiveExpandedBytes = 64 * 1024 * 1024
 $script:DreamSkinMaxThemeArchiveEntries = 32
@@ -316,9 +317,24 @@ function Assert-DreamSkinImageFile {
   if ($length -gt $script:DreamSkinMaxImageBytes) {
     throw 'Theme image exceeds the 10 MiB limit.'
   }
-  if (-not $SkipImageMetadata) {
+  if ($SkipImageMetadata) { return }
+  if ($null -eq $script:DreamSkinApplyImages) {
     Get-DreamSkinValidatedImageMetadata -Path $fullPath
+    return
   }
+  # A single apply validates the same bytes in the preset, snapshot, staging
+  # and active directories. Keep the input read-only across hashing and the
+  # Node check. Never trust a path, timestamp or size as a content identity.
+  Assert-DreamSkinNoReparseComponents -Path $fullPath
+  $stream = [IO.File]::OpenRead($fullPath)
+  try {
+    if ($stream.Length -ne $length) { throw 'Theme image changed during validation.' }
+    $key = $extension + ':' + (Get-FileHash -InputStream $stream -Algorithm SHA256 -ErrorAction Stop).Hash
+    if (-not $script:DreamSkinApplyImages.ContainsKey($key)) {
+      Get-DreamSkinValidatedImageMetadata -Path $fullPath
+      $script:DreamSkinApplyImages[$key] = $true
+    }
+  } finally { $stream.Dispose() }
 }
 
 function Assert-DreamSkinSafeCssFile {
@@ -509,17 +525,10 @@ function Initialize-DreamSkinThemeStore {
   $presetTheme = Join-Path $presetDirectory 'theme.json'
   Assert-DreamSkinNoReparseComponents -Path $presetDirectory
   Assert-DreamSkinNoReparseComponents -Path $presetTheme
-  # Refresh the saved copy on every run (matching macOS seeding) so preset
-  # metadata upgrades — e.g. the #183 appearance pin — reach existing installs.
-  Ensure-DreamSkinManagedDirectory -Path $presetDirectory -Root $paths.Root
   $presetImage = Join-Path $presetDirectory $assetImageName
   Assert-DreamSkinNoReparseComponents -Path $presetImage
-  Copy-Item -LiteralPath $assetImage -Destination $presetImage -Force
-  Assert-DreamSkinNoReparseComponents -Path $presetImage
-  Assert-DreamSkinImageFile -Path $presetImage
-  Assert-DreamSkinNoReparseComponents -Path $presetTheme
-  Copy-Item -LiteralPath (Join-Path $assetRoot 'theme.json') -Destination $presetTheme -Force
-  # Bundled Gothic Void Crusade (same pack as macOS presets/).
+  # Release builds use Gothic as the default as well. Seed its canonical
+  # background.jpg and metadata once, without first writing the asset alias.
   $gothicSource = Join-Path $SkillRoot 'presets\preset-gothic-void-crusade'
   $gothicDirectory = Join-Path $paths.Saved 'preset-gothic-void-crusade'
   $gothicTheme = Join-Path $gothicDirectory 'theme.json'
@@ -527,8 +536,17 @@ function Initialize-DreamSkinThemeStore {
   $gothicSourceImage = Join-Path $gothicSource 'background.jpg'
   Assert-DreamSkinNoReparseComponents -Path $gothicDirectory
   Assert-DreamSkinNoReparseComponents -Path $gothicTheme
-  if ((Test-Path -LiteralPath $gothicSourceTheme -PathType Leaf) -and
-    (Test-Path -LiteralPath $gothicSourceImage -PathType Leaf)) {
+  $hasGothic = (Test-Path -LiteralPath $gothicSourceTheme -PathType Leaf) -and
+    (Test-Path -LiteralPath $gothicSourceImage -PathType Leaf)
+  if ($bundledPresetId -cne 'preset-gothic-void-crusade' -or -not $hasGothic) {
+    Ensure-DreamSkinManagedDirectory -Path $presetDirectory -Root $paths.Root
+    Copy-Item -LiteralPath $assetImage -Destination $presetImage -Force
+    Assert-DreamSkinNoReparseComponents -Path $presetImage
+    Assert-DreamSkinImageFile -Path $presetImage
+    Assert-DreamSkinNoReparseComponents -Path $presetTheme
+    Copy-Item -LiteralPath (Join-Path $assetRoot 'theme.json') -Destination $presetTheme -Force
+  }
+  if ($hasGothic) {
     Ensure-DreamSkinManagedDirectory -Path $gothicDirectory -Root $paths.Root
     $gothicImage = Join-Path $gothicDirectory 'background.jpg'
     Assert-DreamSkinNoReparseComponents -Path $gothicImage
@@ -552,7 +570,9 @@ function Initialize-DreamSkinThemeStore {
     elseif ($activeId -ceq 'preset-gothic-void-crusade' -and
       (Test-Path -LiteralPath $gothicSourceTheme -PathType Leaf)) { $refreshSource = $gothicSource }
     if ($null -ne $refreshSource) {
-      $sourcePack = Read-DreamSkinTheme -ThemeDirectory $refreshSource
+      $sourcePack = if ($refreshSource -eq $assetRoot) { $bundledTheme } else {
+        Read-DreamSkinTheme -ThemeDirectory $refreshSource
+      }
       $sourceJson = Read-DreamSkinUtf8File -Path $sourcePack.ThemePath
       $activeJson = Read-DreamSkinUtf8File -Path $activeTheme
       if ($sourceJson -cne $activeJson) {

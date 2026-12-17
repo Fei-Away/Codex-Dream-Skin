@@ -40,7 +40,9 @@ const context = {
   connectTarget: async ({ id }) => {
     const session = {
       id, installed: null, closed: false,
-      on() {}, evaluate: async () => false, close() { this.closed = true; },
+      events: new Map(),
+      on(name, callback) { this.events.set(name, callback); },
+      evaluate: async () => false, close() { this.closed = true; },
     };
     connections.push(session);
     return session;
@@ -68,7 +70,12 @@ const context = {
       revision = "next";
       preferences = { appearanceOverrides: { composerBlur: 0 } };
     }
-    if (polls >= 4) handlers.get("SIGTERM")();
+    if (polls === 3) {
+      const reloading = connections.find(s => s.id === "two" && !s.closed);
+      reloading.installed = null;
+      reloading.events.get("Runtime.executionContextsCleared")();
+    }
+    if (polls >= 5) handlers.get("SIGTERM")();
     queueMicrotask(callback);
   },
 };
@@ -78,7 +85,9 @@ for (const id of ["one", "two"]) {
   assert.ok(verifications.some(([target, revision]) => target === id && revision === "next"));
 }
 assert.equal(applications.filter(([id, revision]) => id === "one" && revision === "next").length, 2);
-assert.equal(applications.filter(([id, revision]) => id === "two" && revision === "next").length, 1);
+assert.equal(applications.filter(([id, revision]) => id === "two" && revision === "next").length, 2,
+  "A new document in the same target must recover the current theme after a reload.");
+assert.equal(connections.filter(s => s.id === "two").at(-1).installed, "next");
 assert.ok(failures.some((message) => message.includes("Theme refresh verification failed")));
 assert.ok(connections.every((session) => session.closed));
 assert.equal(anchor.closed, true);
