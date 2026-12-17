@@ -407,7 +407,17 @@ function Stop-DreamSkinThemeManagerProcess {
     }
     foreach ($process in $processes) {
       if ($process.HasExited) { continue }
-      if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(5000)) {
+      $requested = $process.CloseMainWindow()
+      if (-not $requested -and $process.Id -and -not $process.HasExited) {
+        # The windowless notification host uses the same validated binary.
+        $stop = $null
+        try {
+          if ([System.Threading.EventWaitHandle]::TryOpenExisting("Local\CodexDreamSkin.NotificationHost.$($process.Id)", [ref]$stop)) {
+            $requested = $stop.Set()
+          }
+        } finally { if ($stop) { $stop.Dispose() } }
+      }
+      if (-not $process.HasExited -and (-not $requested -or -not $process.WaitForExit(5000))) {
         throw 'The theme manager could not close normally. Close it manually and retry; the runtime was not replaced.'
       }
     }
@@ -496,6 +506,7 @@ function Install-DreamSkinRuntimeEngine {
     'scripts\config-utf8.ps1',
     'scripts\image-metadata.mjs',
     'scripts\injector.mjs',
+    'scripts\notifications.mjs',
     'scripts\install-dream-skin.ps1',
     'scripts\localization-windows.ps1',
     'scripts\native-manager.ps1',

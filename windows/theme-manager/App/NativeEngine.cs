@@ -7,7 +7,7 @@ namespace DreamSkin.ThemeManager;
 
 internal sealed class NativeEngine(ThemeStore store)
 {
-    internal string Root { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
+    internal string Root { get; init; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
     private string? node;
     internal string Version
     {
@@ -26,7 +26,9 @@ internal sealed class NativeEngine(ThemeStore store)
         var path = Path.Combine(Root, "scripts", script);
         SafeFiles.CheckPath(path);
         var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"))
-        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+        { UseShellExecute = false, CreateNoWindow = true };
+        // Let Windows PowerShell 5.1 discover its own modules even when the parent is PowerShell 7.
+        info.Environment.Remove("PSModulePath");
         foreach (var argument in new[] { "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File", path }.Concat(arguments)) info.ArgumentList.Add(argument);
         return info;
     }
@@ -35,11 +37,19 @@ internal sealed class NativeEngine(ThemeStore store)
         var arguments = new List<string> { "-Action", action };
         if (path != null) { arguments.Add("-Path"); arguments.Add(path); }
         if (value != null) { arguments.Add("-Value"); arguments.Add(value); }
-        var output = await RunAsync(Script("native-manager.ps1", arguments.ToArray()));
+        var output = await RunForOutputAsync(Script("native-manager.ps1", arguments.ToArray()));
         return JsonNode.Parse(output) as JsonObject ?? throw new StoreException("invalidData");
     }
-    private static async Task<string> RunAsync(ProcessStartInfo info)
+    internal static async Task RunForExitAsync(ProcessStartInfo info)
     {
+        using var process = Process.Start(info) ?? throw new StoreException("operationFailed");
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new StoreException("operationFailed");
+    }
+    private static async Task<string> RunForOutputAsync(ProcessStartInfo info)
+    {
+        info.RedirectStandardOutput = info.RedirectStandardError = true;
+        info.StandardOutputEncoding = info.StandardErrorEncoding = Encoding.UTF8;
         using var process = Process.Start(info) ?? throw new StoreException("operationFailed");
         var stdout = ReadBoundedAsync(process.StandardOutput, 64 * 1024);
         var stderr = ReadBoundedAsync(process.StandardError, 64 * 1024);
@@ -98,7 +108,8 @@ internal sealed class NativeEngine(ThemeStore store)
         var arguments = new List<string> { "-PromptRestart" };
         if (theme != null) { arguments.Add("-SavedThemeDirectory"); arguments.Add(theme.Directory); }
         var token = Guid.NewGuid().ToString("N"); arguments.Add("-ResultToken"); arguments.Add(token);
-        await RunAsync(Script("start-dream-skin.ps1", arguments.ToArray()));
+        // The long-running injector can inherit redirected pipes. Apply gets its result from the token-bound file.
+        await RunForExitAsync(Script("start-dream-skin.ps1", arguments.ToArray()));
         var resultPath = Path.Combine(store.Root, ".start-result-" + token + ".json");
         var result = SafeFiles.ReadObject(resultPath, 4096);
         if (result["schemaVersion"]?.GetValue<int>() != 1 || result["token"]?.GetValue<string>() != token ||

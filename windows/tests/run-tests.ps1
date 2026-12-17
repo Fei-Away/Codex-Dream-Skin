@@ -11,6 +11,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'state-timestamp.tests.ps1')
 & (Join-Path $PSScriptRoot 'tray-process.tests.ps1')
 & (Join-Path $PSScriptRoot 'tray-process-native.tests.ps1')
+& (Join-Path $PSScriptRoot 'apply-images.tests.ps1')
 
 if ((Resolve-DreamSkinLanguage -Language 'zh-CN') -cne 'zh-CN' -or
   (Resolve-DreamSkinLanguage -Language 'en-US') -cne 'en-US') {
@@ -1178,6 +1179,7 @@ try {
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\config-utf8.ps1') -Destination $releaseFixtureScripts -Force
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\image-metadata.mjs') -Destination $releaseFixtureScripts -Force
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\injector.mjs') -Destination $releaseFixtureScripts -Force
+  Copy-Item -LiteralPath (Join-Path $Root 'scripts\notifications.mjs') -Destination $releaseFixtureScripts -Force
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\install-dream-skin.ps1') -Destination $releaseFixtureScripts -Force
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\localization-windows.ps1') -Destination $releaseFixtureScripts -Force
   Copy-Item -LiteralPath (Join-Path $Root 'scripts\native-manager.ps1') -Destination $releaseFixtureScripts -Force
@@ -1204,6 +1206,9 @@ try {
     -StateRoot $releaseFixtureState
   $releaseActiveTheme = Read-DreamSkinTheme -ThemeDirectory $releaseThemePaths.Active
   $releaseSavedThemes = @(Get-DreamSkinSavedThemes -StateRoot $releaseFixtureState)
+  if (Test-Path -LiteralPath (Join-Path $releaseThemePaths.Saved 'preset-gothic-void-crusade\dream-reference.jpg')) {
+    throw 'Release preset was seeded twice under different image names.'
+  }
   if ($releaseActiveTheme.Theme.id -cne 'preset-gothic-void-crusade' -or
     $releaseSavedThemes.Count -ne 1 -or
     $releaseSavedThemes[0].Id -cne 'preset-gothic-void-crusade') {

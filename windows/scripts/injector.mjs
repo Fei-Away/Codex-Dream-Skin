@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readImageMetadata } from "./image-metadata.mjs";
+import { watchNotifications } from "./notifications.mjs";
 import {
   normalizeThemeColor,
   normalizeThemeText,
@@ -1911,6 +1912,7 @@ export async function runAppearanceEditor(options, {
 async function runWatch(options) {
   const identityAnchor = await connectBrowserIdentityAnchor(options.port, options.browserId);
   const sessions = new Map();
+  const reloaded = new WeakSet();
   const earlyScripts = new Map();
   const fallbackTargets = new Map();
   const fallbackListeners = new Set();
@@ -2075,7 +2077,7 @@ async function runWatch(options) {
         if (!activeIds.has(id)) targetFailures.delete(id);
       }
       for (const [id, session] of sessions) {
-        if (!activeIds.has(id) || session.closed) {
+        if (!activeIds.has(id) || session.closed || reloaded.has(session)) {
           await removeEarlyPayload(session, earlyScripts.get(id));
           earlyScripts.delete(id);
           fallbackTargets.delete(id);
@@ -2141,6 +2143,11 @@ async function runWatch(options) {
             if (!verification?.pass) throw new Error("Initial theme verification failed");
           }
           sessions.set(target.id, session);
+          // A reload can keep the target ID but discard both the injected
+          // document and its notification callbacks. Run the same surface
+          // probe and theme verification as on first connection.
+          session.on("Runtime.executionContextsCleared", () => reloaded.add(session));
+          if (process.platform === "win32") watchNotifications(session);
           if (earlyScriptId) earlyScripts.set(target.id, earlyScriptId);
           targetFailures.delete(target.id);
           console.log(`[dream-skin] injected target ${target.id}`);

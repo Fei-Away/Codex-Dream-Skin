@@ -4,8 +4,10 @@ using System.Runtime.InteropServices;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        ApplyTests.Run();
+        if (args is ["--apply-only"]) return;
         ArtworkTests.Run();
         FluentControlsTests.Run();
         var english = System.Globalization.CultureInfo.GetCultureInfo("en-US");

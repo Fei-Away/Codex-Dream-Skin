@@ -11,6 +11,12 @@ internal sealed record WallpaperImage(Bitmap Image, ArtworkMetadata Metadata) : 
 {
     public void Dispose() => Image.Dispose();
 
+    internal Bitmap CreateSwatch()
+    {
+        var scale = 160d / Math.Max(Image.Width, Image.Height);
+        return new Bitmap(Image, Math.Max(1, (int)(Image.Width * scale)), Math.Max(1, (int)(Image.Height * scale)));
+    }
+
     internal static WallpaperImage? Load(ArtworkSource? source, Size maximum)
     {
         if (source == null) return null;

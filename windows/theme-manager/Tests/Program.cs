@@ -45,6 +45,14 @@ try
     File.Delete(store.PreferencesPath);
     var selection = store.List().Single();
     Check(selection.Name == "中文主题", "saved theme unicode name");
+    var config = Path.Combine(saved, "theme.json");
+    var exactLength = checked((int)new FileInfo(config).Length);
+    Check(SafeFiles.ReadObject(config, exactLength)["id"]!.GetValue<string>() == "saved", "exact-length JSON accepted");
+    Refuses(() => SafeFiles.ReadObject(config, exactLength - 1), "over-limit JSON refused");
+    var allocated = GC.GetAllocatedBytesForCurrentThread();
+    for (var pass = 0; pass < 10; pass++) _ = store.List();
+    var refreshBytes = (GC.GetAllocatedBytesForCurrentThread() - allocated) / 10;
+    Check(refreshBytes < 128 * 1024, $"small theme refresh uses {refreshBytes} bytes, below half the JSON size limit");
     store.ValidateDeletion(selection); Check(Directory.Exists(saved), "inactive deletion validates without mutation");
     Refuses(() => store.ValidateDeletion(selection with { Directory = active }), "outside library deletion");
     Refuses(() => store.ValidateDeletion(selection with { Directory = Path.Combine(saved, "..", "..", "active-theme") }), "path traversal deletion");

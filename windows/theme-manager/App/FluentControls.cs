@@ -65,6 +65,31 @@ internal sealed class RoundedPanel : Panel
     protected override void OnResize(EventArgs eventargs) { base.OnResize(eventargs); Invalidate(); }
 }
 
+internal sealed class LibraryButton : Button
+{
+    internal bool Primary { get; init; }
+    internal LibraryButton()
+    {
+        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; Anchor = AnchorStyles.None;
+        Padding = new Padding(12, 4, 12, 4); Margin = new Padding(8, 0, 0, 0);
+        MinimumSize = new Size(40, 36); FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (SystemInformation.HighContrast) { base.OnPaint(e); return; }
+        var palette = ClientPalette.Current;
+        var hover = Enabled && ClientRectangle.Contains(PointToClient(MousePosition));
+        var fill = Primary && Enabled ? palette.Accent : hover ? palette.Selected : palette.Card;
+        if (hover && (Capture || Primary)) fill = ControlPaint.Dark(fill, 0.08f);
+        var ink = !Enabled ? palette.Muted : !Primary ? palette.Text : palette == ClientPalette.Dark ? Color.Black : Color.White;
+        e.Graphics.Clear(Parent?.BackColor ?? palette.Canvas);
+        FluentDrawing.Card(e.Graphics, ClientRectangle, fill, Primary && Enabled ? fill : palette.Border, 8 * DeviceDpi / 96);
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ink,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4), ink, fill);
+    }
+}
+
 internal sealed class ThemeGallery : ScrollableControl
 {
     private IReadOnlyList<ThemeLibraryRow> rows = [];
@@ -78,8 +103,8 @@ internal sealed class ThemeGallery : ScrollableControl
     internal ThemeLibraryRow? Selected => selection >= 0 && selection < rows.Count ? rows[selection] : null;
     private int S(int value) => (int)Math.Round(value * DeviceDpi / 96d);
     private int Columns => ClientSize.Width >= S(820) ? 3 : 2;
-    private int CardWidth => Math.Max(S(140), (ClientSize.Width - S(20) * (Columns + 1) - SystemInformation.VerticalScrollBarWidth) / Columns);
-    private int CardHeight => (int)(CardWidth * .57) + S(66);
+    private int CardWidth => Math.Max(S(140), (ClientSize.Width - S(20) * (Columns + 1)) / Columns);
+    private int CardHeight => (int)(CardWidth * (rows.Count <= Columns ? .76 : .57)) + S(66);
     internal ThemeGallery()
     {
         DoubleBuffered = true; AutoScroll = true; TabStop = true;
@@ -98,9 +123,17 @@ internal sealed class ThemeGallery : ScrollableControl
     protected override void OnResize(EventArgs e) { base.OnResize(e); AutoScrollMinSize = new Size(0, S(20) + ((rows.Count + Columns - 1) / Columns) * (CardHeight + S(20))); Invalidate(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); ClearImages(); }
     private Rectangle BoundsFor(int index) => new(S(20) + index % Columns * (CardWidth + S(20)), S(20) + index / Columns * (CardHeight + S(20)) + AutoScrollPosition.Y, CardWidth, CardHeight);
+    internal WallpaperImage? Thumbnail(ArtworkSource? source)
+    {
+        if (source == null) return null;
+        if (images.TryGetValue(source, out var image)) return image;
+        if (images.Count >= 96) { var oldest = images.First(); oldest.Value?.Dispose(); images.Remove(oldest.Key); }
+        return images[source] = WallpaperImage.Load(source, new Size(S(600), S(400)));
+    }
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e); var p = ClientPalette.Current;
+        using var nameFont = new Font(Font, FontStyle.Bold);
         if (rows.Count == 0) { TextRenderer.DrawText(e.Graphics, EmptyText, Font, ClientRectangle, p.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak); return; }
         for (int index = 0; index < rows.Count; index++)
         {
@@ -108,26 +141,18 @@ internal sealed class ThemeGallery : ScrollableControl
             var row = rows[index]; var selected = index == selection;
             FluentDrawing.Card(e.Graphics, bounds, p.Card, selected ? p.Accent : p.Border, S(13), selected ? S(2) : 1);
             var artBounds = new Rectangle(bounds.X + S(7), bounds.Y + S(7), bounds.Width - S(14), bounds.Height - S(70));
-            if (row.Artwork is ArtworkSource source)
+            if (Thumbnail(row.Artwork) is { } image)
             {
-                if (!images.TryGetValue(source, out var image))
-                {
-                    if (images.Count >= 96) { var oldest = images.First(); oldest.Value?.Dispose(); images.Remove(oldest.Key); }
-                    images[source] = image = WallpaperImage.Load(source, new Size(S(600), S(400)));
-                }
-                if (image != null)
-                {
-                    var saved = e.Graphics.Save();
-                    using var clip = FluentDrawing.Rounded(artBounds, S(8)); e.Graphics.SetClip(clip);
-                    var ratio = Math.Max((double)artBounds.Width / image.Image.Width, (double)artBounds.Height / image.Image.Height);
-                    var size = new Size((int)(image.Image.Width * ratio), (int)(image.Image.Height * ratio));
-                    e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    e.Graphics.DrawImage(image.Image, artBounds.X + (artBounds.Width - size.Width) / 2, artBounds.Y + (artBounds.Height - size.Height) / 2, size.Width, size.Height);
-                    e.Graphics.Restore(saved);
-                }
+                var saved = e.Graphics.Save();
+                using var clip = FluentDrawing.Rounded(artBounds, S(8)); e.Graphics.SetClip(clip);
+                var ratio = Math.Max((double)artBounds.Width / image.Image.Width, (double)artBounds.Height / image.Image.Height);
+                var size = new Size((int)(image.Image.Width * ratio), (int)(image.Image.Height * ratio));
+                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                e.Graphics.DrawImage(image.Image, artBounds.X + (artBounds.Width - size.Width) / 2, artBounds.Y + (artBounds.Height - size.Height) / 2, size.Width, size.Height);
+                e.Graphics.Restore(saved);
             }
-            TextRenderer.DrawText(e.Graphics, row.Theme.Name, Font, new Rectangle(bounds.X + S(14), artBounds.Bottom + S(10), bounds.Width - S(28), Font.Height + S(3)), p.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(e.Graphics, row.State, Font, new Rectangle(bounds.X + S(14), artBounds.Bottom + S(32), bounds.Width - S(28), Font.Height + S(3)), row.Theme.Id == ActiveID ? Color.FromArgb(33, 151, 98) : p.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, row.Theme.Name, nameFont, new Rectangle(bounds.X + S(14), artBounds.Bottom + S(10), bounds.Width - S(28), Font.Height + S(3)), p.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, row.State, Font, new Rectangle(bounds.X + S(14), artBounds.Bottom + S(32), bounds.Width - S(28), Font.Height + S(3)), row.Theme.Id == ActiveID ? p == ClientPalette.Dark ? Color.FromArgb(109, 221, 166) : Color.FromArgb(16, 123, 79) : p.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
     }
     protected override void OnMouseDown(MouseEventArgs e)

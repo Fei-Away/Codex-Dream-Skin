@@ -410,6 +410,7 @@ try {
     'scripts\config-utf8.ps1',
     'scripts\image-metadata.mjs',
     'scripts\injector.mjs',
+    'scripts\notifications.mjs',
     'scripts\install-dream-skin.ps1',
     'scripts\localization-windows.ps1',
     'scripts\native-manager.ps1',
