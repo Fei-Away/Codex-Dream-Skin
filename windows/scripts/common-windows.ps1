@@ -905,7 +905,13 @@ function ConvertTo-DreamSkinCodexInstall {
     $applications = @($Manifest.Package.Applications.Application | Where-Object {
       "$($_.Executable)".Replace('/', '\') -ieq 'app\ChatGPT.exe'
     })
+    # Store builds can register both the desktop App and Skydive under ChatGPT.exe.
+    # Only disambiguate this known pair, regardless of manifest order.
+    if ($applications.Count -eq 2 -and $applications.Id -ccontains 'Skydive') {
+      $applications = @($applications | Where-Object { $_.Id -ceq 'App' })
+    }
     if ($applications.Count -ne 1) { return $null }
+    if ($applications[0].Id -ieq 'Skydive') { return $null }
     $applicationId = "$($applications[0].Id)"
   } catch {
     return $null

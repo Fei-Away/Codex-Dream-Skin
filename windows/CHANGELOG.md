@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- 修复 Windows 商店版 Codex 的 App 和 Skydive 共用 `ChatGPT.exe` 时，安装器误报未安装 Codex 或无法验证身份的问题（[#512](https://github.com/Fei-Away/Codex-Dream-Skin/issues/512)）。
+
 ## 1.6.0-beta.3 (Pre-release)
 
 - 修复换肤验证成功后管理器仍长时间无法操作的问题。换肤期间请求关闭会在操作结束后生效，同时修复从 PowerShell 7 启动时校验命令加载失败的问题（[#509](https://github.com/Fei-Away/Codex-Dream-Skin/issues/509)）。
