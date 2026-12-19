@@ -1016,6 +1016,24 @@ try {
     }
     Remove-Variable -Name dreamSkinDebugStatusCall -Scope Script -ErrorAction SilentlyContinue
   }
+  $originalApplications = $fakeManifest.Package.Applications.Application
+  $app = $originalApplications[1]
+  $skydive = [pscustomobject]@{ Id = 'Skydive'; Executable = 'app\ChatGPT.exe' }
+  foreach ($entries in @(@($app, $skydive), @($skydive, $app))) {
+    $fakeManifest.Package.Applications.Application = @($originalApplications[0]) + $entries
+    $desktop = ConvertTo-DreamSkinCodexInstall -Package $fakePackage -Manifest $fakeManifest
+    if ($null -eq $desktop -or $desktop.ApplicationId -cne 'App' -or
+      $desktop.AppUserModelId -cne 'OpenAI.Codex_test!App') {
+      throw 'A shared App and Skydive executable did not resolve to the desktop App.'
+    }
+  }
+  foreach ($entries in @(@($skydive), @($app, $app), @($skydive, $skydive), @($app, $skydive, $app))) {
+    $fakeManifest.Package.Applications.Application = $entries
+    if ($null -ne (ConvertTo-DreamSkinCodexInstall -Package $fakePackage -Manifest $fakeManifest)) {
+      throw 'A Skydive-only or ambiguous packaged-app manifest was accepted.'
+    }
+  }
+  $fakeManifest.Package.Applications.Application = $originalApplications
   $fakeManifest.Package.Applications.Application[1].Id = 'Invalid App'
   if ($null -ne (ConvertTo-DreamSkinCodexInstall -Package $fakePackage -Manifest $fakeManifest)) {
     throw 'An invalid packaged-app application ID was accepted.'
