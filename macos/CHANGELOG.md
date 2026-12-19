@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0-beta.4 (Pre-release)
+
+- macOS 无运行时行为变更，仅同步版本号以配合 Windows 商店版 Codex 双入口识别修复（[#512](https://github.com/Fei-Away/Codex-Dream-Skin/issues/512)）。
+- [v1.6.0-beta.4 完整发布说明](../docs/releases/v1.6.0-beta.4.md)
+
 ## 1.6.0-beta.3 (Pre-release)
 
 - 修复 Markdown 表格的复制和展开按钮淡出后仍残留半透明方块的问题，保留键盘焦点提示（[#506](https://github.com/Fei-Away/Codex-Dream-Skin/issues/506)）。
