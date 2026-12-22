@@ -57,7 +57,7 @@ Passion8 为本项目用户准备了专属福利：通过<a href="https://passio
 
 不需要 clone 源码、安装 Node.js 或运行 `.sh` / `.ps1`。打开 Codex Dream Skin 即可使用原生主题库，macOS 菜单栏与 Windows 系统托盘保留快捷入口。稳定版 `v1.5.x` 覆盖安装即可升级，主题和图片会保留。公开安装包目前未签名，新下载的文件在个别系统上仍可能出现一次安全提示，文档里有图形界面的放行方法。
 
-> **[v1.6.0-beta.3 公测版](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.3)** 修复了 Windows 换肤卡住、点击通知另开窗口的问题，也消除了双端表格工具栏的残影。欢迎前往[公测反馈专帖](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)留言或观看演示。
+> **[v1.6.0-beta.5 公测版](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.5)** 修复了双端全屏及宽窗口下 Markdown 表格错位淡化与工具栏残影、新版 Windows 商店 Codex（`App` + `Skydive`）识别，以及 Windows 换肤卡住和点击通知另开窗口的问题。欢迎前往[公测反馈专帖](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)留言或观看演示。
 
 ## 主题库与社区
 

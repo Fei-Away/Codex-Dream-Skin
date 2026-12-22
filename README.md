@@ -57,7 +57,7 @@ Install the official Codex / ChatGPT app once and quit it, then download the pac
 
 No source checkout, Node.js install, `.sh` or `.ps1` command is required. Open Codex Dream Skin for the native theme library; the macOS menu bar and Windows tray keep quick actions available. Updates are manual on stable `v1.5.x` (install the new package over the existing one and your themes and images are preserved). Because the public packages are unsigned, a new download may show a one-time OS security warning — the guides cover the safe GUI approval path, updates and uninstall steps.
 
-> **Public beta [v1.6.0-beta.3](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.3)** fixes Windows theme switching and notification clicks, and clears the Markdown table toolbar background on both platforms. [Share feedback or watch the demo](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504).
+> **Public beta [v1.6.0-beta.5](https://github.com/Fei-Away/Codex-Dream-Skin/releases/tag/v1.6.0-beta.5)** fixes fullscreen and wide-window Markdown table alignment and toolbar rendering on both platforms, detects newer Microsoft Store Codex builds (`App` + `Skydive`) on Windows, and resolves Windows theme switching and notification clicks. [Share feedback or watch the demo](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504).
 
 ## Theme library & community
 

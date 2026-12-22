@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0-beta.5 (Pre-release)
+
+- 修复应用皮肤后在最大化、全屏或宽窗口下 Codex 回复中的 Markdown 表格向左越出消息卡片、右侧留白且边缘文字被渐隐遮罩淡化的问题；宽表与窄表均与消息正文对齐，保留宽表横向滚动、键盘焦点框与表格展开预览（[#504](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)，[#515](https://github.com/Fei-Away/Codex-Dream-Skin/pull/515)，感谢 @Susannasusu）。
+- [v1.6.0-beta.5 完整发布说明](../docs/releases/v1.6.0-beta.5.md)
+
 ## 1.6.0-beta.4 (Pre-release)
 
 - macOS 无运行时行为变更，仅同步版本号以配合 Windows 商店版 Codex 双入口识别修复（[#512](https://github.com/Fei-Away/Codex-Dream-Skin/issues/512)）。
