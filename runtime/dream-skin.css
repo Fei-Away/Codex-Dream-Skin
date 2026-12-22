@@ -1249,24 +1249,34 @@ html[data-dream-skin="active"] [data-local-conversation-final-assistant="true"][
   max-width: 100%;
 }
 
-/* Native wide blocks escape the prose column with negative inline margins.
-   Keep tables inside the themed message and delegate width overflow to the
-   existing horizontal scroller. */
+/* Native wide blocks escape the prose column with paired negative inline
+   margins and positive inline bleed padding on both the table container and
+   its direct horizontal scroller. Reset both inline bleeds so narrow and wide
+   tables stay inside the themed message card across window sizes, and clear
+   the 96px gutter-fade mask now that the scroller has no bleed padding and
+   exposes a real horizontal scrollbar when overflowing. */
 html[data-dream-skin="active"] [data-markdown-text-style] [data-markdown-table="true"] {
-  box-sizing: border-box;
+  box-sizing: border-box !important;
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
   margin-inline: 0 !important;
+  padding-inline: 0 !important;
 }
 
 html[data-dream-skin="active"] [data-markdown-text-style]
-  [data-markdown-table="true"] > [class~="horizontal-scroll-fade-mask"] {
+  [data-markdown-table="true"] > :is([data-horizontal-scroll="true"], [class~="horizontal-scroll-fade-mask"]) {
+  box-sizing: border-box !important;
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
+  mask: none !important;
+  -webkit-mask: none !important;
+  animation-name: none !important;
 }
 
 /* Streaming reasoning is not yet inside the final assistant message. Give it
