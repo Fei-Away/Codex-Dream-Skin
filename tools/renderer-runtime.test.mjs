@@ -695,11 +695,60 @@ export async function runRendererRuntimeTest(assetRoot) {
     /html\[data-dream-skin="active"\]\[data-dream-art-wide="true"\]:not\(\[data-dream-task-mode="off"\]\)\s+\.thread-scroll-container \.pointer-events-none\.sticky\.bottom-0 > \[class\*="_fade_"\]\.pointer-events-none\.absolute\.from-surface:empty\s*\{\s*background:\s*transparent\s*!important;\s*\}/,
     "The CSS Module composer fade must clear only an empty, inert bottom decoration while preserving layout and controls.",
   );
-  assert.match(
-    css,
-    /\[data-markdown-table="true"\][\s\S]{0,220}margin-inline:\s*0\s*!important/,
-    "Markdown wide tables must remain aligned with the themed message body.",
+  const parseRuleDeclarations = (ruleBody) => new Set(
+    ruleBody
+      .split(";")
+      .map((entry) => entry.replace(/\s+/g, " ").trim())
+      .filter(Boolean),
   );
+  const tableContainerSelector = 'html[data-dream-skin="active"] [data-markdown-text-style] [data-markdown-table="true"]';
+  const tableContainerRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === tableContainerSelector);
+  assert.equal(tableContainerRules.length, 1, "Markdown table container must have one scoped width and inline-bleed reset rule");
+  const tableContainerDeclarations = parseRuleDeclarations(tableContainerRules[0][2]);
+  for (const declaration of [
+    "box-sizing: border-box !important",
+    "width: 100% !important",
+    "max-width: 100% !important",
+    "min-width: 0 !important",
+    "margin-inline: 0 !important",
+    "padding-inline: 0 !important",
+  ]) {
+    assert.ok(
+      tableContainerDeclarations.has(declaration),
+      `Markdown table container must declare ${declaration};`,
+    );
+  }
+  const tableScrollerSelector = `${tableContainerSelector} > :is([data-horizontal-scroll="true"], [class~="horizontal-scroll-fade-mask"])`;
+  const tableScrollerRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === tableScrollerSelector);
+  assert.equal(
+    tableScrollerRules.length,
+    1,
+    "Markdown table horizontal scroller must cover both scrollable and non-scrollable states",
+  );
+  assert.equal(
+    popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === `${tableContainerSelector} > [class~="horizontal-scroll-fade-mask"]`).length,
+    0,
+    "Markdown table scroller must not regress to a fade-mask-only child selector that misses non-scrollable tables",
+  );
+  const tableScrollerDeclarations = parseRuleDeclarations(tableScrollerRules[0][2]);
+  for (const declaration of [
+    "box-sizing: border-box !important",
+    "width: 100% !important",
+    "max-width: 100% !important",
+    "min-width: 0 !important",
+    "margin-inline: 0 !important",
+    "padding-inline: 0 !important",
+    "overflow-x: auto !important",
+    "overflow-y: hidden !important",
+    "mask: none !important",
+    "-webkit-mask: none !important",
+    "animation-name: none !important",
+  ]) {
+    assert.ok(
+      tableScrollerDeclarations.has(declaration),
+      `Markdown table scroller must declare ${declaration};`,
+    );
+  }
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
