@@ -1817,6 +1817,88 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
   background: transparent !important;
 }
 
+/* Dot embedded conversations (verified on Windows Codex 26.1218.5643.0 + 1.6.0).
+   Keep mount-sensitive :has predicates native so the first paint never flashes
+   opaque before async predicate caching catches up. Exclude inactive pages and
+   modal dialogs; do not repaint main's scrim because 1.6.0 paints the unified
+   viewport scrim once on body. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface]) :is(
+  .messaging-root.messaging-embedded:has(/* dream-skin-native-has */ > .workspace > main.thread-pane),
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane,
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded,
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+):not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  background-color: transparent !important;
+}
+
+/* Message rows are full-width layout wrappers, not the readable bubble surface.
+   Prevent the generic article card rule from painting a second outer panel. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+  .message-list > article.message-row:not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Incoming Dot leaf bubbles paint with --codex-row-hover (opaque #242424 in dark
+   mode). Rebind it strictly on incoming bubble surfaces so replies inherit the
+   active theme panel color and user/author message transparency without altering
+   sibling action buttons. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+  .message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface:not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  --codex-row-hover: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha, var(--ds-upload-panel-alpha, .58)));
+}
+
+html[data-dream-skin="active"][data-dream-appearance~="messageFocused"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+  .message-list > article.message-row:not(.self):is(:hover, :focus-within) > .message-bubble-wrap .message-surface:not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  --codex-row-hover: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha));
+}
+
+/* Multipart replies wrap text bubbles and code blocks in an outer bubble.
+   Clear only that wrapper while preserving leaf text/code surfaces. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+  .message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface > .message-bubble:has(/* dream-skin-native-has */ .message-bubble):not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  background-color: transparent !important;
+}
+
+/* Outgoing Dot bubbles pair their own foreground and background tokens and mark
+   nested Markdown with data-markdown-text-tone="inherit". Preserve that contrast
+   instead of letting the generic wide-artwork Markdown rule force --ds-text and
+   text-shadow onto light outgoing bubbles. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane
+  .message-list > article.message-row.self:not(.assistant) > .message-bubble-wrap .message-surface > .message-bubble
+  [data-markdown-text-style="assistant-message"][data-markdown-text-tone="inherit"]:not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  color: inherit !important;
+  text-shadow: none !important;
+}
+
+/* The native composer bottom border is safe-area spacing: preserve its 16px
+   layout height while removing only its opaque paint. */
+html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane
+  .composer-wrap:not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  border-bottom-color: transparent !important;
+}
+
+/* Full mode opts into artwork with the baseline readability veil. Stop painting
+   Dot's decorative header/composer fades without hiding their containers (#415). */
+html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])
+  main:is([data-ds-part="main"], [data-app-shell-main-surface])
+  .messaging-root.messaging-embedded > .workspace > main.thread-pane
+  :is(
+    [class*="_floatingHeader_"],
+    .composer-wrap [class*="_composer_"] .bg-gradient-to-t.from-surface,
+    .composer-wrap [data-dot-composer] > .pointer-events-none > .pointer-events-none.from-surface
+  ):not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *) {
+  background-image: none !important;
+}
+
 html[data-dream-skin="active"][data-dream-appearance~="sidebar"] [data-ds-part="sidebar"] {
   --ds-user-surface-alpha: var(--ds-sidebar-alpha);
 }
