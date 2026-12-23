@@ -749,6 +749,127 @@ export async function runRendererRuntimeTest(assetRoot) {
       `Markdown table scroller must declare ${declaration};`,
     );
   }
+  const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const splitTopLevelComma = (input) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (ch === "(" || ch === "[") depth += 1;
+      else if (ch === ")" || ch === "]") depth -= 1;
+      else if (ch === "," && depth === 0) {
+        parts.push(input.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(input.slice(start).trim());
+    return parts.filter(Boolean);
+  };
+  const normalizeSelectorSpacing = (selector) =>
+    selector
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s*,\s*/g, ", ")
+      .trim();
+  const extractAtMediaBodies = (source, conditionPattern) => {
+    const clean = stripComments(source);
+    const bodies = [];
+    const matcher = /@media\s*([^{]+)\{/g;
+    let match;
+    while ((match = matcher.exec(clean)) !== null) {
+      if (!conditionPattern.test(match[1].replace(/\s+/g, " ").trim())) continue;
+      let depth = 1;
+      let cursor = matcher.lastIndex;
+      while (cursor < clean.length && depth > 0) {
+        if (clean[cursor] === "{") depth += 1;
+        else if (clean[cursor] === "}") depth -= 1;
+        cursor += 1;
+      }
+      bodies.push(clean.slice(matcher.lastIndex, cursor - 1));
+    }
+    return bodies;
+  };
+  const forcedColorsNoneBodies = extractAtMediaBodies(css, /^\(\s*forced-colors\s*:\s*none\s*\)$/);
+  assert.equal(
+    forcedColorsNoneBodies.length,
+    1,
+    "High-contrast scrollbar track override must be guarded by @media (forced-colors: none)",
+  );
+  const forcedColorsNoneRules = [...forcedColorsNoneBodies[0].matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const highContrastScrollbarRules = forcedColorsNoneRules.filter((rule) =>
+    rule[1].includes('[data-contrast="high"]'),
+  );
+  assert.equal(
+    highContrastScrollbarRules.length,
+    1,
+    "High-contrast scrollbars must have one transparent-track override rule inside @media (forced-colors: none)",
+  );
+  const allHighContrastScrollbarRules = popupRules.filter(
+    (rule) => rule[1].includes('[data-contrast="high"]') && /scrollbar-color\s*:/.test(rule[2]),
+  );
+  assert.equal(
+    allHighContrastScrollbarRules.length,
+    1,
+    "High-contrast scrollbar overrides must not appear outside @media (forced-colors: none)",
+  );
+  const highContrastDeclarations = [...parseRuleDeclarations(highContrastScrollbarRules[0][2])].map((d) =>
+    d.toLowerCase(),
+  );
+  assert.ok(
+    highContrastDeclarations.includes("scrollbar-color: canvastext transparent !important"),
+    "High-contrast scrollbars must preserve system CanvasText thumb contrast on a transparent track",
+  );
+  const expectedScrollTargets = [
+    ".overflow-auto",
+    ".overflow-scroll",
+    ".overflow-x-auto",
+    ".overflow-y-auto",
+    ".overflow-x-scroll",
+    ".overflow-y-scroll",
+    ":where(.messaging-root) .messages-scroll",
+  ].sort();
+  const expectedContrastGates = ['[data-contrast="high"]', '[data-contrast="high"] *'].sort();
+  const highContrastSelectors = splitTopLevelComma(highContrastScrollbarRules[0][1]).map(
+    normalizeSelectorSpacing,
+  );
+  assert.equal(
+    highContrastSelectors.length,
+    2,
+    "High-contrast scrollbar rule must cover both default and interactive states",
+  );
+  const seenStates = new Set();
+  for (const selector of highContrastSelectors) {
+    const parsed = /^html\[data-dream-skin="active"\] :is\((.+)\):where\(([^)]+)\)(.*)$/.exec(selector);
+    assert.ok(parsed, `Unexpected high-contrast scrollbar selector shape: ${selector}`);
+    const targets = splitTopLevelComma(parsed[1]).map(normalizeSelectorSpacing).sort();
+    assert.deepEqual(
+      targets,
+      expectedScrollTargets,
+      "High-contrast scrollbar rule must cover every native high-contrast scroll target",
+    );
+    const contrastGates = splitTopLevelComma(parsed[2]).map(normalizeSelectorSpacing).sort();
+    assert.deepEqual(
+      contrastGates,
+      expectedContrastGates,
+      'High-contrast scrollbar rule must match both [data-contrast="high"] roots and descendants',
+    );
+    const suffix = parsed[3].trim();
+    if (suffix === "") {
+      seenStates.add("base");
+    } else {
+      const interactive = /^:is\(([^)]+)\)$/.exec(suffix);
+      assert.ok(interactive, `Unexpected interactive state suffix: ${suffix}`);
+      assert.deepEqual(
+        splitTopLevelComma(interactive[1]).map(normalizeSelectorSpacing).sort(),
+        [":active", ":hover"],
+        "Interactive high-contrast scrollbar selector must cover :hover and :active",
+      );
+      seenStates.add("interactive");
+    }
+  }
+  assert.deepEqual([...seenStates].sort(), ["base", "interactive"]);
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,

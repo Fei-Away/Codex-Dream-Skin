@@ -627,6 +627,33 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_SHELL_MAIN__ [role="main"] {
   scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent;
 }
 
+/* High-contrast Codex settings paint an opaque Canvas scrollbar track
+   (#121212 in dark mode) across translucent sidebars and transcript panes.
+   Preserve the system CanvasText thumb for guaranteed high-contrast visibility
+   while keeping the track transparent (leaving OS forced-colors untouched). */
+@media (forced-colors: none) {
+  html[data-dream-skin="active"] :is(
+    .overflow-auto,
+    .overflow-scroll,
+    .overflow-x-auto,
+    .overflow-y-auto,
+    .overflow-x-scroll,
+    .overflow-y-scroll,
+    :where(.messaging-root) .messages-scroll
+  ):where([data-contrast="high"], [data-contrast="high"] *),
+  html[data-dream-skin="active"] :is(
+    .overflow-auto,
+    .overflow-scroll,
+    .overflow-x-auto,
+    .overflow-y-auto,
+    .overflow-x-scroll,
+    .overflow-y-scroll,
+    :where(.messaging-root) .messages-scroll
+  ):where([data-contrast="high"], [data-contrast="high"] *):is(:hover, :active) {
+    scrollbar-color: CanvasText transparent !important;
+  }
+}
+
 html[data-dream-skin="active"] __DREAM_SELECTOR_HOME_ROUTE__ {
   --thread-content-max-width: min(1180px, calc(100cqw - 44px)) !important;
   overflow-x: hidden !important;
