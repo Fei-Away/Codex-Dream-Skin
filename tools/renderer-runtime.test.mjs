@@ -749,6 +749,198 @@ export async function runRendererRuntimeTest(assetRoot) {
       `Markdown table scroller must declare ${declaration};`,
     );
   }
+  const splitTopLevelComma = (input) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (ch === "(" || ch === "[") depth += 1;
+      else if (ch === ")" || ch === "]") depth -= 1;
+      else if (ch === "," && depth === 0) {
+        parts.push(input.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(input.slice(start).trim());
+    return parts.filter(Boolean);
+  };
+  const normalizeSelectorSpacing = (selector) =>
+    selector
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s*,\s*/g, ", ")
+      .trim();
+  const extractMatchingGroup = (text, openIndex) => {
+    let depth = 0;
+    for (let i = openIndex; i < text.length; i += 1) {
+      if (text[i] === "(") depth += 1;
+      else if (text[i] === ")") {
+        depth -= 1;
+        if (depth === 0) return text.slice(openIndex + 1, i);
+      }
+    }
+    throw new Error(`Unclosed group in selector: ${text}`);
+  };
+  const dotRules = [
+    ...css
+      .replace(/\/\*(?!\s*dream-skin-native-has\s*\*\/)[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ]
+    .map((rule) => ({
+      selector: normalizeSelectorSpacing(rule[1]),
+      declarations: parseRuleDeclarations(rule[2]),
+    }))
+    .filter((rule) => rule.selector.includes(".messaging-root.messaging-embedded"));
+  assert.equal(
+    dotRules.length,
+    8,
+    "Dot embedded conversation support must keep all 8 scoped surface, bubble, contrast, composer, and full-mode fade rules",
+  );
+  const dotExclusion =
+    ':not(:is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"], [aria-modal="true"]) *)';
+  for (const rule of dotRules) {
+    assert.ok(
+      rule.selector.startsWith('html[data-dream-skin="active"]'),
+      `Every Dot rule must be gated by active Dream Skin: ${rule.selector}`,
+    );
+    assert.ok(
+      rule.selector.includes('main:is([data-ds-part="main"], [data-app-shell-main-surface])'),
+      `Every Dot rule must target the main shell surface: ${rule.selector}`,
+    );
+    assert.ok(
+      rule.selector.endsWith(dotExclusion),
+      `Every Dot rule must terminate with inactive-page and modal-dialog exclusions: ${rule.selector}`,
+    );
+  }
+  const uniqueDotRule = (predicate, label) => {
+    const matches = dotRules.filter(predicate);
+    assert.equal(matches.length, 1, `Expected exactly 1 Dot rule for ${label}, found ${matches.length}`);
+    return matches[0];
+  };
+  const dotPaneRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.startsWith(
+        'html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface]) :is(',
+      ),
+    "embedded pane transparency",
+  );
+  const paneIsOpen = dotPaneRule.selector.indexOf(" :is(") + 4;
+  const paneBranches = splitTopLevelComma(extractMatchingGroup(dotPaneRule.selector, paneIsOpen))
+    .map(normalizeSelectorSpacing)
+    .sort();
+  assert.deepEqual(
+    paneBranches,
+    [
+      ".messaging-root.messaging-embedded:has(/* dream-skin-native-has */ > .workspace > main.thread-pane)",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane",
+    ].sort(),
+    "Dot pane transparency rule must enumerate all 4 exact nested pane branches",
+  );
+  assert.ok(dotPaneRule.declarations.has("background-color: transparent !important"));
+  const dotRowRule = uniqueDotRule(
+    (rule) => rule.selector.endsWith(`.message-list > article.message-row${dotExclusion}`),
+    "message row reset",
+  );
+  for (const declaration of [
+    "background-color: transparent !important",
+    "border-color: transparent !important",
+    "box-shadow: none !important",
+    "backdrop-filter: none !important",
+  ]) {
+    assert.ok(dotRowRule.declarations.has(declaration), `Dot row rule must declare ${declaration}`);
+  }
+  const dotIncomingBaseRule = uniqueDotRule(
+    (rule) =>
+      !rule.selector.includes("messageFocused") &&
+      rule.selector.endsWith(
+        `.message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface${dotExclusion}`,
+      ),
+    "incoming bubble base alpha",
+  );
+  assert.ok(
+    dotIncomingBaseRule.declarations.has(
+      "--codex-row-hover: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha, var(--ds-upload-panel-alpha, .58)))",
+    ),
+    "Incoming Dot bubble surfaces must inherit themed panel color and message alpha",
+  );
+  const dotIncomingFocusedRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.includes('[data-dream-appearance~="messageFocused"]') &&
+      rule.selector.endsWith(
+        `.message-list > article.message-row:not(.self):is(:hover, :focus-within) > .message-bubble-wrap .message-surface${dotExclusion}`,
+      ),
+    "incoming bubble focused alpha",
+  );
+  assert.ok(
+    dotIncomingFocusedRule.declarations.has(
+      "--codex-row-hover: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha))",
+    ),
+    "Incoming Dot bubble surfaces must honor messageFocused alpha on hover and focus-within",
+  );
+  const dotMultipartRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `.message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface > .message-bubble:has(/* dream-skin-native-has */ .message-bubble)${dotExclusion}`,
+      ),
+    "multipart wrapper transparency",
+  );
+  assert.ok(
+    dotMultipartRule.declarations.has("background-color: transparent !important"),
+    "Multipart Dot outer wrapper bubble must clear its background while staying native :has()",
+  );
+  const dotOutgoingRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `.message-list > article.message-row.self:not(.assistant) > .message-bubble-wrap .message-surface > .message-bubble [data-markdown-text-style="assistant-message"][data-markdown-text-tone="inherit"]${dotExclusion}`,
+      ),
+    "outgoing bubble contrast",
+  );
+  assert.ok(
+    dotOutgoingRule.declarations.has("color: inherit !important") &&
+      dotOutgoingRule.declarations.has("text-shadow: none !important"),
+    "Outgoing Dot bubbles must preserve inherited foreground contrast without text-shadow",
+  );
+  const dotComposerRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `.messaging-root.messaging-embedded > .workspace > main.thread-pane .composer-wrap${dotExclusion}`,
+      ),
+    "composer safe-area bottom border",
+  );
+  assert.ok(
+    dotComposerRule.declarations.has("border-bottom-color: transparent !important"),
+    "Dot composer safe-area bottom border must remain transparent without collapsing layout spacing",
+  );
+  const dotFadeRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.startsWith(
+        'html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])',
+      ),
+    "full-mode decorative fades",
+  );
+  const fadePrefix = "main.thread-pane :is(";
+  const fadeIsOpen = dotFadeRule.selector.indexOf(fadePrefix) + fadePrefix.length - 1;
+  assert.ok(fadeIsOpen >= fadePrefix.length - 1, "Dot fade rule must scope its :is(...) targets under main.thread-pane");
+  const fadeBranches = splitTopLevelComma(extractMatchingGroup(dotFadeRule.selector, fadeIsOpen))
+    .map(normalizeSelectorSpacing)
+    .sort();
+  assert.deepEqual(
+    fadeBranches,
+    [
+      '[class*="_floatingHeader_"]',
+      '.composer-wrap [class*="_composer_"] .bg-gradient-to-t.from-surface',
+      ".composer-wrap [data-dot-composer] > .pointer-events-none > .pointer-events-none.from-surface",
+    ].sort(),
+    "Dot fade rule must cover floating headers plus both 26.1007 and 26.1218 composer fade structures",
+  );
+  assert.ok(
+    dotFadeRule.declarations.has("background-image: none !important"),
+    "Dot decorative header/composer fade removal must be restricted to full task mode",
+  );
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
