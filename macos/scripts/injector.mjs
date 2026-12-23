@@ -783,6 +783,7 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
       art,
       assetsRoot,
       extension,
+      imageFileStamp: `${openedStat.mtimeMs}:${openedStat.size}:${openedStat.ino}`,
       imagePath,
       safeCss: safeCss?.source ?? "",
       safeCssRuntime: safeCss?.runtimeSource ?? "",
@@ -799,17 +800,25 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
 async function loadStaticPayloadAssets() {
   const cacheHit = Boolean(staticPayloadAssets);
   if (!staticPayloadAssets) {
-    staticPayloadAssets = Promise.all([
-      fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
-      fs.readFile(path.join(root, "assets", "renderer-inject.js"), "utf8"),
-      loadAppearancePresets(),
-    ]).catch((error) => {
+    staticPayloadAssets = (async () => {
+      const staticStampBefore = await readStaticAssetStamp();
+      const [css, template, appearancePresets] = await Promise.all([
+        fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
+        fs.readFile(path.join(root, "assets", "renderer-inject.js"), "utf8"),
+        loadAppearancePresets(),
+      ]);
+      const staticStampAfter = await readStaticAssetStamp();
+      const staticStamp = staticStampBefore && staticStampAfter === staticStampBefore
+        ? staticStampBefore
+        : null;
+      return { css, template, appearancePresets, staticStamp };
+    })().catch((error) => {
       staticPayloadAssets = null;
       throw error;
     });
   }
-  const [css, template, appearancePresets] = await staticPayloadAssets;
-  return { css, template, appearancePresets, cacheHit };
+  const { css, template, appearancePresets, staticStamp } = await staticPayloadAssets;
+  return { css, template, appearancePresets, staticStamp, cacheHit };
 }
 
 function invalidateStaticPayloadAssets() {
@@ -818,11 +827,24 @@ function invalidateStaticPayloadAssets() {
 
 export async function loadPayload(themeDir, preferenceOptions = {}) {
   const startedAt = performance.now();
-  const [staticAssets, loaded] = await Promise.all([
+  const [staticAssets, loadedPair] = await Promise.all([
     loadStaticPayloadAssets(),
-    loadTheme(themeDir, preferenceOptions),
+    (async () => {
+      const themeStampBefore = await readThemeSourceStamp(themeDir, null, preferenceOptions);
+      const loaded = await loadTheme(themeDir, preferenceOptions);
+      const themeStampAfter = await readThemeSourceStamp(themeDir, loaded.theme, preferenceOptions);
+      const expectedThemeStamp = themeStampBefore && loaded.imageFileStamp
+        ? `${themeStampBefore}|${loaded.imageFileStamp}`
+        : themeStampBefore;
+      // Bind themeStamp to both pre-read metadata and the exact opened image FD stat.
+      const themeStamp = expectedThemeStamp && themeStampAfter === expectedThemeStamp
+        ? themeStampAfter
+        : null;
+      return { loaded, themeStamp };
+    })(),
   ]);
-  const { css, template, appearancePresets } = staticAssets;
+  const { loaded, themeStamp } = loadedPair;
+  const { css, template, appearancePresets, staticStamp } = staticAssets;
   const { art, extension, safeCssRuntime, safeCssStatus, theme } = loaded;
   const combinedCss = safeCssRuntime ? `${css}\n${safeCssRuntime}\n` : css;
   if (safeCssRuntime) theme.communityCssOffset = css.length + 1;
@@ -858,12 +880,16 @@ export async function loadPayload(themeDir, preferenceOptions = {}) {
     .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", () => JSON.stringify(styleRevision))
     .replace("__DREAM_SKIN_PAYLOAD_REVISION_JSON__", () => JSON.stringify(revision));
   assertPayloadIntegrity(payload);
+  const sourceStamp = themeStamp && staticStamp
+    ? { themeStamp, staticStamp }
+    : null;
   return {
     imageBytes: art.length,
     payload,
     revision,
     safeCssStatus,
     preferences: loaded.preferences,
+    sourceStamp,
     theme,
     timings: {
       buildMs: Number((performance.now() - startedAt).toFixed(3)),
@@ -1465,6 +1491,55 @@ function watchPayloadSources(themeDir, onDirty) {
   return () => watchers.forEach((watcher) => watcher.close());
 }
 
+async function statFileStamp(filePath) {
+  try {
+    const stat = await fs.stat(filePath);
+    return `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+  } catch (error) {
+    if (error?.code === "ENOENT") return "missing";
+    return null;
+  }
+}
+
+async function readStaticAssetStamp() {
+  const assetsRoot = path.join(root, "assets");
+  const staticFiles = [
+    path.join(assetsRoot, "dream-skin.css"),
+    path.join(assetsRoot, "renderer-inject.js"),
+    path.join(assetsRoot, "appearance-presets.json"),
+  ];
+  const staticStamps = await Promise.all(staticFiles.map(statFileStamp));
+  return staticStamps.includes(null) ? null : staticStamps.join("|");
+}
+
+async function readThemeSourceStamp(themeDir, theme, preferenceOptions = {}) {
+  const assetsRoot = path.join(root, "assets");
+  const themeRoot = themeDir ?? assetsRoot;
+  const imageName = typeof theme?.image === "string" && theme.image.length > 0 ? theme.image : "";
+  const prefsPath = preferenceOptions.preferencesPath ?? themePreferencesPath("darwin");
+  const themeFiles = [
+    path.join(themeRoot, "theme.json"),
+    path.join(themeRoot, "theme.css"),
+    prefsPath,
+    ...(imageName ? [path.join(themeRoot, imageName)] : []),
+  ];
+  const themeStamps = await Promise.all(themeFiles.map(statFileStamp));
+  return themeStamps.includes(null) ? null : themeStamps.join("|");
+}
+
+async function readPayloadSourceStamp(themeDir, theme) {
+  const [themeStamp, staticStamp] = await Promise.all([
+    readThemeSourceStamp(themeDir, theme),
+    readStaticAssetStamp(),
+  ]);
+  if (!themeStamp || !staticStamp) return null;
+  return { themeStamp, staticStamp };
+}
+
+async function readOperationStateStamp(statePath) {
+  return statFileStamp(statePath);
+}
+
 async function readOperationState(statePath) {
   const { stdout } = await execFileAsync(
     "/usr/bin/plutil",
@@ -1515,12 +1590,38 @@ async function watchOperationState(statePath, onState) {
   let readChain = Promise.resolve();
   let closed = false;
   let lastSnapshotKey = "";
+  let lastFileStamp = null;
 
-  const readLatest = async () => {
+  const readLatest = async (force = false) => {
     if (closed) return;
     try {
+      let stampBefore = null;
+      if (typeof readOperationStateStamp === "function") {
+        stampBefore = await readOperationStateStamp(statePath);
+        if (closed) return;
+        if (stampBefore === "missing") {
+          lastFileStamp = "missing";
+          return;
+        }
+        if (!force && stampBefore !== null && stampBefore === lastFileStamp) return;
+      }
       const operation = await readOperationState(statePath);
       if (closed) return;
+      if (typeof readOperationStateStamp === "function") {
+        const stampAfter = await readOperationStateStamp(statePath);
+        if (closed) return;
+        if (stampBefore !== null && stampAfter === stampBefore) {
+          lastFileStamp = stampBefore;
+        } else {
+          // File changed while plutil was reading; never latch stale operation onto newer stamp.
+          // Only trigger an immediate retry when two valid stamps differed; if stat failed (null),
+          // fall back to the normal 1s audit timer instead of spinning every 10ms.
+          lastFileStamp = null;
+          if (stampBefore !== null && stampAfter !== null && stampAfter !== stampBefore) {
+            scheduleRead(true);
+          }
+        }
+      }
       if (!/^\d{1,12}:\d{13}:\d{1,8}$/.test(operation.token)) return;
       const snapshotKey = `${operation.token}:${operation.status}:${operation.updatedAt}`;
       if (snapshotKey === lastSnapshotKey) return;
@@ -1533,19 +1634,19 @@ async function watchOperationState(statePath, onState) {
     }
   };
 
-  const scheduleRead = () => {
+  const scheduleRead = (force = false) => {
     if (closed) return;
     if (readTimer) clearTimeout(readTimer);
     readTimer = setTimeout(async () => {
       readTimer = null;
-      readChain = readChain.then(readLatest);
+      readChain = readChain.then(() => readLatest(force));
       await readChain;
     }, 10);
   };
 
   try {
     watcher = watchFs(directory, { persistent: false }, (_event, filename) => {
-      if (!filename || String(filename) === basename) scheduleRead();
+      if (!filename || String(filename) === basename) scheduleRead(true);
     });
     watcher.on("error", (error) => {
       console.error(`[dream-skin] operation watch unavailable: ${error.message}`);
@@ -1554,9 +1655,9 @@ async function watchOperationState(statePath, onState) {
     console.error(`[dream-skin] operation watch unavailable: ${error.message}`);
   }
 
-  readChain = readChain.then(readLatest);
+  readChain = readChain.then(() => readLatest(true));
   await readChain;
-  auditTimer = setInterval(scheduleRead, 1000);
+  auditTimer = setInterval(() => scheduleRead(false), 1000);
   auditTimer.unref?.();
 
   return () => {
@@ -1576,7 +1677,7 @@ async function runWatch(options) {
   let reloadChain = Promise.resolve();
   let refreshGeneration = 0;
   let lastPreferenceAuditAt = 0;
-  let lastPayloadAuditAt = 0;
+  let lastPayloadAuditAt = Date.now();
   let discoveryDelayMs = DISCOVERY_BACKOFF.initialMs;
   let lastListErrorAt = 0;
   let discoveryOutageSince = 0;
@@ -1749,7 +1850,13 @@ async function runWatch(options) {
     }
     if (superseded()) return;
     if (next.revision === current.revision && ![...sessions.values()].some((record) =>
-      !record.session.closed && record.appliedRevision !== next.revision)) return;
+      !record.session.closed && record.appliedRevision !== next.revision)) {
+      const patch = {};
+      if (next.sourceStamp) patch.sourceStamp = next.sourceStamp;
+      if (next.preferences !== undefined) patch.preferences = next.preferences;
+      if (Object.keys(patch).length > 0) current = { ...current, ...patch };
+      return;
+    }
     current = next;
     if (controlOnly || mutationEpoch !== refreshEpoch) {
       console.log(`[dream-skin] staged theme ${current.theme.id} while skin is paused`);
@@ -1930,24 +2037,6 @@ async function runWatch(options) {
         await waitForControlOperation();
         continue;
       }
-      if (Date.now() - lastPreferenceAuditAt >= 1000) {
-        lastPreferenceAuditAt = Date.now();
-        const preferences = await readThemePreferences(current.theme.id, {
-          preferencesPath: themePreferencesPath("darwin"),
-        });
-        const auditDue = Date.now() - lastPayloadAuditAt >= 30000;
-        if (auditDue || JSON.stringify(preferences) !== JSON.stringify(current.preferences)
-          || [...sessions.values()].some((record) => !record.session.closed && record.appliedRevision !== current.revision)) {
-          if (auditDue) {
-            lastPayloadAuditAt = Date.now();
-            invalidateStaticPayloadAssets();
-          }
-          reloadChain = reloadChain.then(() => refreshPayload()).catch((error) => {
-            console.error(`[dream-skin] theme audit failed: ${error.message}`);
-          });
-          await reloadChain;
-        }
-      }
       let targets = [];
       try {
         targets = await listAppTargets(options.port);
@@ -1969,6 +2058,39 @@ async function runWatch(options) {
       if (controlOnly && !activeOperation) {
         releaseControlSessions();
         continue;
+      }
+
+      if ((targets.length > 0 || sessions.size > 0) && Date.now() - lastPreferenceAuditAt >= 1000) {
+        const now = Date.now();
+        lastPreferenceAuditAt = now;
+        const preferences = await readThemePreferences(current.theme.id, {
+          preferencesPath: themePreferencesPath("darwin"),
+        });
+        const preferencesChanged = JSON.stringify(preferences) !== JSON.stringify(current.preferences);
+        const unappliedSession = [...sessions.values()].some(
+          (record) => !record.session.closed && record.appliedRevision !== current.revision,
+        );
+        const auditDue = now - lastPayloadAuditAt >= 30000;
+        let staticChanged = false;
+        let themeFilesChanged = false;
+        if (auditDue) {
+          lastPayloadAuditAt = now;
+          if (typeof readPayloadSourceStamp === "function" && current.sourceStamp) {
+            const nextStamp = await readPayloadSourceStamp(options.themeDir, current.theme);
+            staticChanged = !nextStamp || nextStamp.staticStamp !== current.sourceStamp.staticStamp;
+            themeFilesChanged = !nextStamp || nextStamp.themeStamp !== current.sourceStamp.themeStamp;
+          } else {
+            staticChanged = true;
+            themeFilesChanged = true;
+          }
+        }
+        if (preferencesChanged || unappliedSession || staticChanged || themeFilesChanged) {
+          if (staticChanged) invalidateStaticPayloadAssets();
+          reloadChain = reloadChain.then(() => refreshPayload()).catch((error) => {
+            console.error(`[dream-skin] theme audit failed: ${error.message}`);
+          });
+          await reloadChain;
+        }
       }
 
       const activeIds = new Set(targets.map((target) => target.id));

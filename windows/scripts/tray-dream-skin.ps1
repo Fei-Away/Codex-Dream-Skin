@@ -26,6 +26,7 @@ $showEvent = [System.Threading.EventWaitHandle]::new($false,
 $acquired = $false
 $notify = $null
 $trayIcon = $null
+$showHost = $null
 try {
   try { $acquired = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $acquired = $true }
   if (-not $acquired) {
@@ -464,18 +465,100 @@ try {
       Show-DreamSkinTrayError -Message $_.Exception.Message
     }
   })
-  $showTimer = [System.Windows.Forms.Timer]::new()
-  $showTimer.Interval = 400
-  $showTimer.add_Tick({
-    if ($showEvent.WaitOne(0)) {
-      try { Start-DreamSkinThemeManager } catch { Show-DreamSkinTrayError -Message $_.Exception.Message }
+  function Initialize-DreamSkinTrayShowSignalHost {
+    if ('CodexDreamSkin.TrayShowSignalHost' -as [type]) { return }
+    $referenceAssemblies = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($candidate in @(
+      [System.Windows.Forms.Control].Assembly.Location,
+      [System.ComponentModel.Component].Assembly.Location,
+      [System.Threading.EventWaitHandle].Assembly.Location,
+      [System.Threading.ThreadPool].Assembly.Location,
+      [System.Threading.Interlocked].Assembly.Location,
+      [System.Object].Assembly.Location
+    )) {
+      if (-not [string]::IsNullOrWhiteSpace($candidate)) { [void]$referenceAssemblies.Add($candidate) }
     }
+    foreach ($loaded in [System.AppDomain]::CurrentDomain.GetAssemblies()) {
+      if ($loaded.IsDynamic) { continue }
+      $asmName = $loaded.GetName().Name
+      if ($asmName -in @(
+        'System.Runtime',
+        'System.Threading',
+        'System.Threading.ThreadPool',
+        'System.ComponentModel.Primitives',
+        'System.Windows.Forms',
+        'System.Windows.Forms.Primitives',
+        'System',
+        'mscorlib'
+      ) -and -not [string]::IsNullOrWhiteSpace($loaded.Location)) {
+        [void]$referenceAssemblies.Add($loaded.Location)
+      }
+    }
+    $references = @($referenceAssemblies | Select-Object -Unique)
+    Add-Type -ReferencedAssemblies $references -TypeDefinition @'
+using System;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace CodexDreamSkin {
+  public sealed class TrayShowSignalHost : Control {
+    public event EventHandler ShowRequested;
+    private RegisteredWaitHandle waitRegistration;
+
+    public void Attach(EventWaitHandle waitHandle) {
+      if (waitHandle == null) throw new ArgumentNullException("waitHandle");
+      IntPtr handle = this.Handle;
+      if (handle == IntPtr.Zero) throw new InvalidOperationException("Failed to create tray signal window handle.");
+      var previous = Interlocked.Exchange(ref waitRegistration, null);
+      if (previous != null) {
+        try { previous.Unregister(null); } catch {}
+      }
+      waitRegistration = ThreadPool.RegisterWaitForSingleObject(
+        waitHandle,
+        (state, timedOut) => {
+          if (timedOut || this.IsDisposed || !this.IsHandleCreated) return;
+          try {
+            this.BeginInvoke((MethodInvoker)RaiseShowRequested);
+          } catch (ObjectDisposedException) {
+          } catch (InvalidOperationException) {
+          }
+        },
+        null,
+        Timeout.Infinite,
+        false
+      );
+    }
+
+    private void RaiseShowRequested() {
+      if (this.IsDisposed) return;
+      var handler = ShowRequested;
+      if (handler != null) handler(this, EventArgs.Empty);
+    }
+
+    protected override void Dispose(bool disposing) {
+      if (disposing) {
+        var registration = Interlocked.Exchange(ref waitRegistration, null);
+        if (registration != null) {
+          try { registration.Unregister(null); } catch {}
+        }
+      }
+      base.Dispose(disposing);
+    }
+  }
+}
+'@
+  }
+
+  Initialize-DreamSkinTrayShowSignalHost
+  $showHost = [CodexDreamSkin.TrayShowSignalHost]::new()
+  $showHost.add_ShowRequested({
+    try { Start-DreamSkinThemeManager } catch { Show-DreamSkinTrayError -Message $_.Exception.Message }
   })
-  $showTimer.Start()
+  $showHost.Attach($showEvent)
   if ($ShowWindow) { Start-DreamSkinThemeManager }
   [System.Windows.Forms.Application]::Run()
 } finally {
-  if ($null -ne $showTimer) { $showTimer.Dispose() }
+  if ($null -ne $showHost) { $showHost.Dispose() }
   if ($null -ne $script:trayApplyOperation) {
     $script:trayApplyOperation.Timer.Dispose()
     $script:trayApplyOperation.Process.Dispose()
