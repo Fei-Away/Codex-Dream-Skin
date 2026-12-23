@@ -749,6 +749,76 @@ export async function runRendererRuntimeTest(assetRoot) {
       `Markdown table scroller must declare ${declaration};`,
     );
   }
+  const backingPseudoSelector = 'html[data-dream-skin="active"] [data-app-shell-surface-backing]::before, html[data-dream-skin="active"] [data-app-shell-surface-backing]::after';
+  const backingPseudoRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === backingPseudoSelector);
+  assert.equal(backingPseudoRules.length, 1, "Codex 26.1218 surface-backing pseudo-elements must have one active-only paint reset rule");
+  assert.equal(
+    popupRules.filter((rule) => /\[data-app-shell-surface-backing\]::(?:before|after)/.test(rule[1])).length,
+    1,
+    "No conflicting rule may re-paint [data-app-shell-surface-backing]::before/::after",
+  );
+  const backingPseudoDecls = parseRuleDeclarations(backingPseudoRules[0][2]);
+  for (const decl of [
+    "background: transparent !important",
+    "background-image: none !important",
+    "border: 0 !important",
+    "box-shadow: none !important",
+    "outline: none !important",
+  ]) {
+    assert.ok(backingPseudoDecls.has(decl), `Surface-backing pseudo rule must declare ${decl};`);
+  }
+  assert.doesNotMatch(backingPseudoRules[0][2], /(?:position|z-index|display|pointer-events|opacity)\s*:/,
+    "Clearing surface-backing pseudo paint must not change native layout, stacking or hit testing.");
+
+  const sidePanelSelector = 'html[data-dream-skin="active"] [data-app-shell-workspace] [class~="bg-[var(--app-shell-panel-background,var(--color-surface))]"], html[data-dream-skin="active"] [data-new-tab-scroll-root="true"]';
+  const sidePanelRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === sidePanelSelector);
+  assert.equal(sidePanelRules.length, 1, "Codex 26.1218 side panel and new-tab scroll root must clear duplicate surface backgrounds");
+  assert.ok(parseRuleDeclarations(sidePanelRules[0][2]).has("background: transparent !important"));
+
+  const newTabCapsuleSelector = 'html[data-dream-skin="active"] [data-new-tab-scroll-root="true"] [class*="capsule-"][data-menu-overlay-surface="true"]';
+  const newTabCapsuleRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === newTabCapsuleSelector);
+  assert.equal(newTabCapsuleRules.length, 1, "New-tab URL capsule must map to the active theme palette");
+  const newTabCapsuleDecls = parseRuleDeclarations(newTabCapsuleRules[0][2]);
+  assert.ok(newTabCapsuleDecls.has("background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, .78)) !important"));
+  assert.ok(newTabCapsuleDecls.has("background-image: none !important"));
+  assert.ok(newTabCapsuleDecls.has("border: 1px solid var(--ds-immersive-line) !important"));
+
+  const appMenuBar261218Strip = '[data-app-shell-frame="true"][data-app-shell-application-menu-bar="true"] > div[class~="h-(--app-shell-application-menu-height)"]:not([class~="group/application-menu-top-bar"]):not([class*="_ApplicationMenuTopBar_"])';
+  const appMenuBar261218Selector = `html[data-dream-skin="active"] ${appMenuBar261218Strip}`;
+  const appMenuBar261218Rules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === appMenuBar261218Selector);
+  assert.equal(appMenuBar261218Rules.length, 1, "Codex 26.1218 application menu strip must stay seamless over the viewport wallpaper and stay mutually exclusive with legacy menu bars");
+  for (const decl of [
+    "background: transparent !important",
+    "border-bottom: 0 !important",
+    "box-shadow: none !important",
+    "backdrop-filter: none !important",
+  ]) {
+    assert.ok(parseRuleDeclarations(appMenuBar261218Rules[0][2]).has(decl), `26.1218 menu bar rule must declare ${decl};`);
+  }
+  const appMenuBar261218BtnTarget = ':is(button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]), button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]) svg)';
+  const appMenuBar261218BtnSelector = `${appMenuBar261218Selector} ${appMenuBar261218BtnTarget}`;
+  const appMenuBar261218BtnRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === appMenuBar261218BtnSelector);
+  assert.equal(appMenuBar261218BtnRules.length, 1, "Codex 26.1218 menu bar enabled non-solid controls must bind foreground color");
+  assert.ok(parseRuleDeclarations(appMenuBar261218BtnRules[0][2]).has("color: var(--ds-text) !important"));
+  const appMenuBar261218DarkShadowSelector = `html[data-dream-skin="active"][data-dream-shell="dark"] ${appMenuBar261218Strip} ${appMenuBar261218BtnTarget}`;
+  const appMenuBar261218DarkShadowRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === appMenuBar261218DarkShadowSelector);
+  assert.equal(appMenuBar261218DarkShadowRules.length, 1, "Codex 26.1218 dark-shell menu bar controls must preserve legibility text-shadow");
+  assert.ok(parseRuleDeclarations(appMenuBar261218DarkShadowRules[0][2]).has("text-shadow: 0 1px 2px rgb(var(--ds-bg-rgb) / .82) !important"));
+
+  const expandedShellMain = 'main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"])';
+  const threadFooterPseudoSelector = [
+    `html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"]) ${expandedShellMain} [class*="shiftWithTranscript"].pointer-events-none.bottom-0::before`,
+    `html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"]) ${expandedShellMain} [class*="shiftWithTranscript"].pointer-events-none.bottom-0::after`,
+  ].join(", ");
+  const threadFooterPseudoRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === threadFooterPseudoSelector);
+  assert.equal(threadFooterPseudoRules.length, 1, "Codex 26.1218 thread footer ::before/::after fades must be cleared only in active wide non-off task modes");
+  assert.ok(parseRuleDeclarations(threadFooterPseudoRules[0][2]).has("background: transparent !important"));
+  assert.ok(parseRuleDeclarations(threadFooterPseudoRules[0][2]).has("background-image: none !important"));
+
+  const threadScrollbarSelector = `html[data-dream-skin="active"] ${expandedShellMain} .thread-scroll-container, html[data-dream-skin="active"] [data-new-tab-scroll-root="true"]`;
+  const threadScrollbarRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === threadScrollbarSelector);
+  assert.equal(threadScrollbarRules.length, 1, "Thread and new-tab scroll containers must theme scrollbar-color independently");
+  assert.ok(parseRuleDeclarations(threadScrollbarRules[0][2]).has("scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent"));
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
