@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 修复 `config.toml` 中 `appearanceTheme` 带缩进或写成带引号的键（如 `"appearanceTheme" = …`），或以 `desktop.appearanceTheme = …` / `desktop = { … }` 定义 desktop 表时，应用固定浅色/深色主题会追加重复键或第二个 `[desktop]` 表、使配置文件无法解析的问题；现在遇到需要改写的情况会直接报错，不写入任何文件。
+
 ## 1.6.0-beta.5 (Pre-release)
 
 - 修复应用皮肤后在最大化、全屏或宽窗口下 Codex 回复中的 Markdown 表格向左越出消息卡片、右侧留白且边缘文字被渐隐遮罩淡化的问题；宽表与窄表均与消息正文对齐，保留宽表横向滚动、键盘焦点框与表格展开预览（[#504](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)，[#515](https://github.com/Fei-Away/Codex-Dream-Skin/pull/515)，感谢 @Susannasusu）。
