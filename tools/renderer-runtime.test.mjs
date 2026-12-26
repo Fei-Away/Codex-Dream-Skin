@@ -1350,6 +1350,16 @@ export async function runRendererRuntimeTest(assetRoot) {
   const predicateObserver = predicates.observers.find((observer) => observer.options?.childList);
   const predicateCss = predicates.document.adoptedStyleSheets[0].text;
   assert.ok(!predicateCss.includes(':has('), "Stylesheet must not retain structural :has invalidation");
+  assert.equal(predicateState.openAppearanceEditor({
+    token: "predicates", themeID: predicateState.themeId, revision: predicateState.revision,
+    language: "en", controlMode: "native", entry: {},
+  }), true);
+  assert.equal(predicateState.appearanceEditor.previewCss(composerBridgeCss), true);
+  assert.equal(predicates.document.adoptedStyleSheets[0].text, `${predicateCss}\n${composerBridgeCss}\n`,
+    "A community CSS preview must retain the cached structural selectors");
+  predicateState.appearanceEditor.close();
+  assert.equal(predicates.document.adoptedStyleSheets[0].text, predicateCss,
+    "Cancel must restore the exact stylesheet active before the preview");
   const marker = predicateCss.match(/\[(data-dream-has-\d+)\]/)[1];
   assert.equal(predicates.partFixtures.main.getAttribute(marker), "true");
   assert.equal(editorOwned.getAttribute(marker), null,
