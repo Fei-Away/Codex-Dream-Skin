@@ -92,6 +92,15 @@ args = [
   assert.equal(await fs.readFile(config, "utf8"), original);
   await assert.rejects(fs.access(backup), { code: "ENOENT" });
 
+  for (const header of ["[desktop]", "[desktop] # preferences"]) {
+    await fs.writeFile(config, header);
+    await runThemeConfig("install", config, backup, "dark");
+    assert.equal(await fs.readFile(config, "utf8"), `${header}\nappearanceTheme = "dark"`);
+    await runThemeConfig("restore", config, backup);
+    assert.equal(await fs.readFile(config, "utf8"), header);
+  }
+  await assertRoundTrip("no-final-newline", '[desktop]\r\nappearanceTheme = "system"');
+
   await assertRejectedWithoutWrites(
     "unterminated-array",
     'features = [\n  "one",\n\n[desktop]\nappearanceTheme = "system"\n',
