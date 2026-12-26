@@ -597,7 +597,10 @@ async function watchMode(options, found) {
     if (stableTicks === 1 && !seen.has(signature.s)) {
       try {
         const data = PRIVACY.capture(await connection.session.evaluate(expression), PROBES);
-        if (data && !data.error && !data.notReady) {
+        if (data?.notReady) {
+          // 页面加载完毕后签名可能不变，下一拍仍需尝试抓取。
+          stableTicks = 0;
+        } else if (data && !data.error) {
           seen.add(signature.s);
           const label = deriveLabel(data);
           states.push({ index: states.length + 1, label, url: connection.url, signature, data });
