@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- 修复部分 Windows 设备上检查调试端口时启动长时间停顿的问题。启动器会在连接前后分别读取最新的监听信息，继续检查回环地址和进程归属。
+
 ## 1.6.0-beta.5 (Pre-release)
 
 - 修复应用皮肤后在最大化、全屏或宽窗口下 Codex 回复中的 Markdown 表格向左越出消息卡片、右侧留白且边缘文字被渐隐遮罩淡化的问题；宽表与窄表均与消息正文对齐，保留宽表横向滚动、键盘焦点框与表格展开预览（[#504](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)，[#515](https://github.com/Fei-Away/Codex-Dream-Skin/pull/515)，感谢 @Susannasusu）。

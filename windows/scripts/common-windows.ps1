@@ -1280,21 +1280,91 @@ function Get-DreamSkinCdpBrowserIdentity {
 }
 
 function Get-DreamSkinPortListeners {
-  param([int]$Port)
-  if (-not (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) {
-    throw 'Get-NetTCPConnection is required to verify CDP listener ownership.'
+  param([ValidateRange(1, 65535)][int]$Port)
+  # Get-NetTCPConnection can take seconds per call. Cache only the type, never
+  # the owners: CDP discovery must see a fresh snapshot on both sides of I/O.
+  $ErrorActionPreference = 'Stop'
+  if (-not ('CodexDreamSkin.PortListener' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+
+namespace CodexDreamSkin {
+  public sealed class PortListener {
+    public string LocalAddress { get; private set; }
+    public uint OwningProcess { get; private set; }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint GetExtendedTcpTable([Out] byte[] data, ref int size,
+      bool sorted, AddressFamily family, int tableClass, int reserved);
+
+    public static PortListener[] Read(int port) {
+      var rows = new List<PortListener>(ReadFamily(AddressFamily.InterNetwork, port));
+      rows.AddRange(ReadFamily(AddressFamily.InterNetworkV6, port));
+      return rows.ToArray();
+    }
+
+    private static PortListener[] ReadFamily(AddressFamily family, int port) {
+      const int TCP_TABLE_OWNER_PID_LISTENER = 3;
+      const uint ERROR_INSUFFICIENT_BUFFER = 122;
+      byte[] data = new byte[16384];
+      // A table may grow while we resize. Never treat failure as an empty table.
+      for (int attempt = 0; attempt < 4; attempt++) {
+        int size = data.Length;
+        uint status = GetExtendedTcpTable(data, ref size, false, family, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        if (status == 0) return Parse(data, size, family, port);
+        if (status != ERROR_INSUFFICIENT_BUFFER || size <= data.Length || size > 64 * 1024 * 1024)
+          throw new Win32Exception((int)status);
+        data = new byte[size];
+      }
+      throw new InvalidOperationException("TCP listener table kept changing.");
+    }
+
+    public static PortListener[] Parse(byte[] data, int size, AddressFamily family, int port) {
+      // DWORD count followed by MIB_TCPROW_OWNER_PID or MIB_TCP6ROW_OWNER_PID.
+      bool v6 = family == AddressFamily.InterNetworkV6;
+      int stride = v6 ? 56 : 24;
+      if (size < 4 || size > data.Length || BitConverter.ToUInt32(data, 0) > (size - 4) / stride)
+        throw new InvalidDataException("Invalid TCP listener table.");
+      int count = BitConverter.ToInt32(data, 0);
+      var rows = new List<PortListener>();
+      for (int i = 0; i < count; i++) {
+        int row = 4 + i * stride;
+        int p = row + (v6 ? 20 : 8);
+        if (data[p] * 256 + data[p + 1] != port) continue;
+        byte[] address = new byte[v6 ? 16 : 4];
+        Buffer.BlockCopy(data, row + (v6 ? 0 : 4), address, 0, address.Length);
+        var ip = v6
+          ? new IPAddress(address, (uint)IPAddress.NetworkToHostOrder(BitConverter.ToInt32(data, row + 16)))
+          : new IPAddress(address);
+        rows.Add(new PortListener {
+          LocalAddress = ip.ToString(),
+          OwningProcess = BitConverter.ToUInt32(data, row + stride - 4)
+        });
+      }
+      return rows.ToArray();
+    }
   }
-  return @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+}
+'@
+  }
+  return [CodexDreamSkin.PortListener]::Read($Port)
 }
 
 function Test-DreamSkinPortAvailable {
   param([int]$Port)
-  return (Get-DreamSkinPortListeners -Port $Port).Count -eq 0
+  return @(Get-DreamSkinPortListeners -Port $Port).Count -eq 0
 }
 
 function Test-DreamSkinCodexPortOwner {
   param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex)
-  $listeners = Get-DreamSkinPortListeners -Port $Port
+  $listeners = @(Get-DreamSkinPortListeners -Port $Port)
   if ($listeners.Count -eq 0) { return $false }
   foreach ($listener in $listeners) {
     if ($listener.LocalAddress -notin @('127.0.0.1', '::1')) { return $false }

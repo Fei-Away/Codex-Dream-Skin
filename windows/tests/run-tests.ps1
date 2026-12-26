@@ -9,6 +9,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'theme-manager-maintenance.tests.ps1')
 & (Join-Path $PSScriptRoot 'codex-home.tests.ps1')
 & (Join-Path $PSScriptRoot 'state-timestamp.tests.ps1')
+& (Join-Path $PSScriptRoot 'port-listeners.tests.ps1')
 & (Join-Path $PSScriptRoot 'tray-process.tests.ps1')
 & (Join-Path $PSScriptRoot 'tray-process-native.tests.ps1')
 & (Join-Path $PSScriptRoot 'apply-images.tests.ps1')
