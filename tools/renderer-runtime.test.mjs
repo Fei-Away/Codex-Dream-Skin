@@ -1007,7 +1007,26 @@ export async function runRendererRuntimeTest(assetRoot) {
     );
     assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyPriority(property), "important");
   }
-  assert.equal(bridgedComposer.window.__CODEX_DREAM_SKIN_STATE__.cleanup(), true);
+  const borderState = bridgedComposer.window.__CODEX_DREAM_SKIN_STATE__;
+  const borderStyle = bridgedComposer.partFixtures.composer.style;
+  assert.equal(borderState.openAppearanceEditor({
+    token: "borders", themeID: borderState.themeId, revision: borderState.revision,
+    language: "en", controlMode: "native", entry: {},
+  }), true);
+  const borderEditor = borderState.appearanceEditor;
+  assert.equal(borderEditor.preview({ appearanceOverrides: { borderOpacity: 0 } }), true);
+  assert.equal(borderStyle.getPropertyValue("border-color"), "var(--ds-line)");
+  assert.equal(borderStyle.getPropertyValue("border-width"), "var(--ds-community-composer-border-width)");
+  assert.equal(borderEditor.preview({}), true);
+  assert.equal(borderStyle.getPropertyValue("border-color"), "var(--ds-community-composer-border-color)");
+  assert.equal(borderEditor.previewCss(""), true);
+  assert.equal(borderStyle.getPropertyValue("border-color"), "red");
+  assert.equal(borderStyle.getPropertyPriority("border-color"), "");
+  assert.equal(borderStyle.getPropertyValue("border-width"), "2px");
+  assert.equal(borderStyle.getPropertyPriority("border-width"), "important");
+  borderEditor.close();
+  assert.equal(borderStyle.getPropertyValue("border-color"), "var(--ds-community-composer-border-color)");
+  assert.equal(borderState.cleanup(), true);
   assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyValue("border-color"), "red");
   assert.equal(bridgedComposer.partFixtures.composer.style.getPropertyPriority("border-width"), "important");
   vm.runInNewContext(bridgedComposer.payloadFor({ userAppearanceOverrides: { borderOpacity: 0 } }, composerBridgeCss), bridgedComposer.context);

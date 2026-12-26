@@ -7,7 +7,7 @@
   const STYLE_ID = "codex-dream-skin-style";
   const SHELL_ATTR = "data-dream-shell";
   const PART_ATTR = "data-ds-part";
-  const COMPOSER_BORDER_BRIDGES = [
+  const composerBorderBridges = (source) => [
     "border-color", "border-top-color", "border-right-color", "border-bottom-color",
     "border-left-color", "border-width", "border-top-width", "border-right-width",
     "border-bottom-width", "border-left-width", "border-style", "border-top-style",
@@ -15,7 +15,8 @@
   ].map((property) => ({
     property,
     variable: `--ds-community-composer-${property}`,
-  })).filter(({ variable }) => cssText.includes(`${variable}:`));
+  })).filter(({ variable }) => source.includes(`${variable}:`));
+  let activeBorderBridges = composerBorderBridges(cssText);
   const ROOT_ATTRS = [
     "data-dream-skin", SHELL_ATTR, "data-dream-upload-alpha",
     "data-dream-art-wide", "data-dream-art-safe", "data-dream-task-mode",
@@ -785,6 +786,10 @@
   };
 
   const updateStyleText = (nextCss) => {
+    if (cssText !== nextCss) {
+      for (const node of composerBorderRestores.keys()) restoreComposerBorders(node);
+      activeBorderBridges = composerBorderBridges(nextCss);
+    }
     cssText = nextCss;
     if (styleMode === "adopted" && styleSheet) {
       try { styleSheet.replaceSync(nextCss); } catch {}
@@ -792,6 +797,7 @@
       styleNode.textContent = nextCss;
     }
     ensureStyle();
+    refreshParts();
   };
 
   const ensureStyle = () => {
@@ -821,6 +827,13 @@
     setStyleProperty(root, "--dream-skin-art", `url("${artUrl}")`);
     applyTheme(root, shell);
     applyArtMetadata(root);
+    const localBorderColor = overrideNumber(appearanceOverrides.borderOpacity) !== null;
+    if (localBorderColor !== useLocalBorderColor) {
+      useLocalBorderColor = localBorderColor;
+      const composers = [...composerBorderRestores.keys()];
+      for (const node of composers) restoreComposerBorders(node);
+      refreshComposerBorders(composers);
+    }
     return shell;
   };
 
@@ -838,6 +851,7 @@
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
+  let useLocalBorderColor = overrideNumber(appearanceOverrides.borderOpacity) !== null;
   const selectorNodes = (key) => queryAll(selectorByKey.get(key)?.selector);
   const genericNodes = (selector) => queryAll(selector)
     .filter((node) => node && typeof node.setAttribute === "function");
@@ -920,19 +934,19 @@
     composerBorderRestores.delete(node);
   };
   const refreshComposerBorders = (composerNodes) => {
-    const desired = new Set(COMPOSER_BORDER_BRIDGES.length ? composerNodes : []);
+    const desired = new Set(activeBorderBridges.length ? composerNodes : []);
     for (const node of composerBorderRestores.keys()) {
       if (!desired.has(node)) restoreComposerBorders(node);
     }
     for (const node of desired) {
       if (!node?.style || composerBorderRestores.has(node)) continue;
       const saved = new Map();
-      for (const { property, variable } of COMPOSER_BORDER_BRIDGES) {
+      for (const { property, variable } of activeBorderBridges) {
         saved.set(property, {
           value: node.style.getPropertyValue(property),
           priority: node.style.getPropertyPriority(property),
         });
-        const localColor = property.endsWith("color") && overrideNumber(appearanceOverrides.borderOpacity) !== null;
+        const localColor = property.endsWith("color") && useLocalBorderColor;
         node.style.setProperty(property, localColor ? "var(--ds-line)" : `var(${variable})`, "important");
         metrics.styleWrites += 1;
       }
@@ -1558,7 +1572,6 @@
             ? `${baseCssText}\n${adaptCommunityCss(runtimeSource)}\n`
             : baseCssText;
           updateStyleText(nextCss);
-          refreshParts();
           return true;
         },
         setPickMode(active) {
