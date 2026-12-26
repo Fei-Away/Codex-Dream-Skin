@@ -46,7 +46,7 @@
   // as public background tokens. Explicit `transparent` remains an empty layer.
   const communityOffset = THEME.communityCssOffset;
   const hasCommunityCss = Number.isSafeInteger(communityOffset) && communityOffset >= 0 && communityOffset < cssText.length;
-  const baseCssText = hasCommunityCss ? cssText.slice(0, communityOffset) : cssText;
+  let baseCssText = hasCommunityCss ? cssText.slice(0, communityOffset) : cssText;
   const adaptCommunityCss = (source) => source.replace(/^@layer dreamskin-community \{\r?\n[\s\S]*?^\}/gm, (block) =>
     block.replace(
       /(^[ \t]*background-color:\s*)([^;]+?)(\s*!important;)/gm,
@@ -59,10 +59,6 @@
       },
     ),
   );
-  if (hasCommunityCss) {
-    cssText = baseCssText + adaptCommunityCss(cssText.slice(communityOffset));
-  }
-  const originalCssText = cssText;
   // Cache structural :has() predicates as element markers. Chromium otherwise
   // re-evaluates these stylesheet conditions during every native hover update.
   const liveAppearancePredicates = new Set([
@@ -70,10 +66,11 @@
     ':has([data-ds-part="composer"]:focus-within)', ':has([data-ds-part="home"])',
   ]);
   const CSS_PREDICATES = __DREAM_SKIN_CSS_PREDICATES_JSON__
-    .filter((item) => cssText.includes(item.selector) && !liveAppearancePredicates.has(item.selector));
+    .filter((item) => baseCssText.includes(item.selector) && !liveAppearancePredicates.has(item.selector));
   for (const { selector, replacement } of CSS_PREDICATES) {
-    cssText = cssText.replaceAll(selector, replacement);
+    baseCssText = baseCssText.replaceAll(selector, replacement);
   }
+  cssText = hasCommunityCss ? baseCssText + adaptCommunityCss(cssText.slice(communityOffset)) : baseCssText;
   const ART = THEME.art && typeof THEME.art === "object" ? THEME.art : {};
   const ART_METADATA = THEME.artMetadata && typeof THEME.artMetadata === "object"
     ? THEME.artMetadata : null;
@@ -1268,7 +1265,7 @@
     if (config.controlMode === "native") {
       activeAppearanceEditor?.close();
       const baseline = appearanceEntry;
-      const baselineCss = originalCssText;
+      const baselineCss = cssText;
       const token = config.token;
       const zh = config.language === "zh";
       const PART_LABELS = {
