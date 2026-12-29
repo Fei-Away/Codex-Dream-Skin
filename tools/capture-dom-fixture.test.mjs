@@ -51,7 +51,7 @@ function syntheticPage({ poison = true, probeError = false } = {}) {
   };
 }
 
-function harness(page = syntheticPage()) {
+function harness(page = syntheticPage(), stopAfter = 2) {
   const logs = [], writes = [], events = new Map(), forbiddenCalls = [];
   let sleeps = 0;
   const forbidden = () => { forbiddenCalls.push(true); throw new Error("Unexpected real capture I/O"); };
@@ -65,7 +65,7 @@ function harness(page = syntheticPage()) {
     fs: { readFile: forbidden, readdir: forbidden, stat: forbidden,
       mkdir: async () => { writes.push({ kind: "mkdir" }); },
       writeFile: async (_file, body) => { assertPrivate(JSON.parse(body)); writes.push({ kind: "file", body }); } },
-    testSleep: async () => { if (++sleeps === 2) events.get("SIGINT")?.(); },
+    testSleep: async () => { if (++sleeps === stopAfter) events.get("SIGINT")?.(); },
   });
   const script = source.replace(/^import .*;\n/gm, "")
     .replace('const SELECTOR_CONTRACT_PATH = new URL("./selectors.json", import.meta.url);', "")
@@ -116,6 +116,35 @@ test("page probe failures contain only a stable category", () => {
   const data = captureHarness.run("eval(buildExpression())");
   assertPrivate(data);
   assert.ok(data.probes.every((probe) => probe.error === "probe-failed"));
+});
+
+test("watch retries a loading page and saves its unchanged signature only once", async () => {
+  const captureHarness = harness(syntheticPage(), 5);
+  captureHarness.run(`
+    document.readyState = "loading";
+    let captures = 0;
+    connectFirstAppTarget = async () => ({
+      url: "app://host/index.html",
+      session: {
+        close() {},
+        async evaluate(expression) {
+          const result = eval(expression);
+          if (expression.includes("function pageCapture")) {
+            captures++;
+            document.readyState = "complete";
+          }
+          return result;
+        }
+      }
+    });
+  `);
+  await captureHarness.run('watchMode({out: "fixture.json"}, {port: 9341, version: {}})');
+  assert.equal(captureHarness.run("captures"), 2);
+  const files = captureHarness.writes.filter(entry => entry.kind === "file");
+  assert.equal(files.length, 1);
+  assert.equal(JSON.parse(files[0].body).targets.length, 1);
+  assertPrivate(captureHarness.logs);
+  assert.deepEqual(captureHarness.forbiddenCalls, []);
 });
 
 for (const watch of [false, true]) {
