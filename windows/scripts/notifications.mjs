@@ -62,8 +62,9 @@ export function routeNotifications(services, send) {
       if (!["question", "turn-complete", "permission"].includes(item?.kind) ||
           typeof callback !== "function" || !item.id || !item.hostId || !item.conversationId ||
           !item.navigationPath || typeof item.title !== "string" || typeof item.body !== "string" ||
-          item.fromDot || pending.size >= 32) return original.show(...args);
+          item.fromDot) return original.show(...args);
       if (item.deduplicate && seen.has(item.id)) return;
+      if (pending.size >= 32) return original.show(...args);
       if (item.deduplicate) {
         seen.add(item.id);
         if (seen.size > 1000) seen.delete(seen.values().next().value);

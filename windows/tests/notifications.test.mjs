@@ -38,6 +38,21 @@ test("the selected toast opens its original thread once, without a Store notific
   assert.deepEqual(forwarded, []);
 });
 
+test("a full notification queue forwards new requests but still drops duplicates", async t => {
+  const { show, router, sent, forwarded } = fixture(t);
+  const options = { kind: "turn-complete", deduplicate: true };
+  for (let i = 0; i < 32; i++) show(`task-${i}`, options);
+
+  show("task-0", options);
+  show("overflow", options);
+  assert.equal(sent.length, 32);
+  assert.deepEqual(forwarded, ["overflow"]);
+
+  await router.receive({ key: sent[0].key, kind: "dismissed" });
+  show("overflow", options);
+  assert.equal(sent.length, 33);
+});
+
 test("withdrawals, preferences and provider failure have separate outcomes", async t => {
   const { show, services, original, router, sent, navigations, forwarded } = fixture(t);
   show("gone");
