@@ -1467,7 +1467,7 @@ html[data-dream-skin="active"] :is(.composer-surface-chrome, [class*="_ComposerL
 }
 
 html[data-dream-skin="active"] :is(.composer-surface-chrome, [class*="_ComposerLayoutRoot_"], [data-composer-surface-variant][data-composer-radius-variant])
-  :is(button[class~="bg-primary-solid"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]) * {
+  button:is([class~="bg-primary-solid"], [aria-label="发送"], [aria-label="停止"], [aria-label*="语音"], [aria-label*="对话"], [aria-label*="send" i], [aria-label*="stop" i], [aria-label*="voice" i]) * {
   color: currentColor !important;
   opacity: 1 !important;
 }
@@ -1883,7 +1883,7 @@ html[data-dream-skin="active"]:is([data-dream-appearance~="composer"], [data-dre
 }
 html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
   :is([data-codex-composer-root]:focus-within [data-composer-home-utility-bar-position="above"],
-    [role="main"]:has([data-testid="home-icon"]):has([data-ds-part="composer"]:focus-within) :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
+    [role="main"]:has([data-testid="home-icon"])[data-dream-composer-focused]:focus-within :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
   background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-focused-alpha)) !important;
 }
 

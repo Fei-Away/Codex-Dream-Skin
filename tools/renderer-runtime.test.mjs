@@ -1042,6 +1042,42 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(navigatedPet.attrs.get("data-dream-skin"), undefined);
   assert.equal(navigatedPet.revoked.length, 1,
     "Pet cleanup must revoke the previous wallpaper blob URL.");
+  const beforeTyping = state.metrics.partPasses;
+  const inline = { nodeType: 1, matches: () => false, childElementCount: 0 };
+  for (let i = 0; i < 8; ++i) {
+    partObserver.callback([{ type: "childList", addedNodes: [{ nodeType: 3 }, inline], removedNodes: [{ nodeType: 8 }] }]);
+    home.flushTimers(100);
+  }
+  assert.equal(state.metrics.partPasses, beforeTyping, "Inline typing must not rescan the entire document");
+  const wildcard = makeFixture();
+  const wildcardQuery = wildcard.document.querySelectorAll;
+  let allQueries = 0;
+  wildcard.document.querySelectorAll = (selector) => {
+    if (selector === "*") allQueries += 1;
+    return wildcardQuery(selector);
+  };
+  vm.runInNewContext(wildcard.payloadFor({}, '[data-app-shell-main-content-top-fade]:not(:has(*)) {}'), wildcard.context);
+  assert.ok(!wildcard.document.adoptedStyleSheets[0].text.includes(":has(*)"));
+  assert.equal(allQueries, 0, "The fade check must not enumerate all descendants");
+  const { metrics } = wildcard.window.__CODEX_DREAM_SKIN_STATE__;
+  const wildcardObserver = wildcard.observers.find((observer) => observer.options?.childList);
+  const menuWrapper = {
+    ...inline, childElementCount: 1,
+    querySelector: (selector) => selector.includes("[role]") ? { role: "menu" } : null,
+  };
+  const detached = { nodeType: 1, matches: (selector) => selector.includes("[data-ds-part]") };
+  const fade = { matches: (selector) => selector === "[data-app-shell-main-content-top-fade]" };
+  for (const change of [
+    { addedNodes: [menuWrapper], removedNodes: [] },
+    { addedNodes: [], removedNodes: [detached] },
+    { target: fade, addedNodes: [inline], removedNodes: [] },
+  ]) {
+    const before = metrics.partPasses;
+    wildcardObserver.callback([{ type: "childList", ...change }]);
+    wildcard.flushTimers(100);
+    assert.equal(metrics.partPasses, before + 1, "Structural changes must still refresh parts");
+  }
+  wildcard.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
   const dynamicMessage = home.addDynamicMessage();
   partObserver.callback([{ type: "childList" }]);
   home.flushTimers(80);
@@ -1441,9 +1477,31 @@ html[data-dream-skin="active"] .builtin {
   assert.equal(untouched.rootStyle.values.has("--ds-sidebar-alpha"), false);
   assert.equal(untouched.rootStyle.values.get("--ds-upload-panel-alpha"), "0.4");
   const focusPredicate = makeFixture();
-  vm.runInNewContext(focusPredicate.payloadFor({}, 'html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]:has([data-ds-part="composer"]:focus-within) { color: red; }'), focusPredicate.context);
-  assert.ok(focusPredicate.document.adoptedStyleSheets[0].text.includes(':has([data-ds-part="composer"]:focus-within)'));
-  assert.equal(focusPredicate.window.__CODEX_DREAM_SKIN_STATE__.metrics.predicatePasses, 0);
+  const focusListeners = new Map();
+  focusPredicate.document.addEventListener = (name, fn) => focusListeners.set(name, fn);
+  focusPredicate.document.removeEventListener = (name, fn) => {
+    if (fn === focusListeners.get(name)) focusListeners.delete(name);
+  };
+  const focusOwner = focusPredicate.partFixtures.main;
+  focusOwner.setAttribute("role", "main");
+  const focusComposer = { parentElement: focusOwner };
+  const focusTarget = { closest: selector => selector === '[data-ds-part="composer"]' ? focusComposer : null };
+  vm.runInNewContext(focusPredicate.payloadFor({}, css), focusPredicate.context);
+  const focusCSS = focusPredicate.document.adoptedStyleSheets[0].text;
+  assert.ok(!focusCSS.includes(':has([data-ds-part="composer"]:focus-within)'));
+  assert.ok(!focusCSS.includes(':has([data-ds-part="home"])'));
+  assert.ok(focusCSS.includes("[data-dream-composer-focused]:focus-within"));
+  const focusState = focusPredicate.window.__CODEX_DREAM_SKIN_STATE__;
+  const passes = focusState.metrics.predicatePasses;
+  focusListeners.get("focusin")({ type: "focusin", target: focusTarget });
+  assert.equal(focusOwner.getAttribute("data-dream-composer-focused"), "true");
+  focusListeners.get("focusout")({ type: "focusout", relatedTarget: {} });
+  assert.equal(focusOwner.getAttribute("data-dream-composer-focused"), null);
+  focusListeners.get("focusin")({ type: "focusin", target: focusTarget });
+  assert.equal(focusState.metrics.predicatePasses, passes);
+  focusState.cleanup();
+  assert.equal(focusOwner.getAttribute("data-dream-composer-focused"), null);
+  assert.equal(focusListeners.has("focusin") || focusListeners.has("focusout"), false);
   for (const amount of [0, 30, 60, 100]) {
     const regional = makeFixture();
     vm.runInNewContext(regional.payloadFor({
