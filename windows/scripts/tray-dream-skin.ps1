@@ -468,34 +468,46 @@ try {
   function Initialize-DreamSkinTrayShowSignalHost {
     if ('CodexDreamSkin.TrayShowSignalHost' -as [type]) { return }
     if ($PSVersionTable.PSEdition -eq 'Core') {
-      # PowerShell 7 Add-Type already supplies the compile-time .NET Core ref
-      # pack ($PSHOME/ref). Passing runtime Microsoft.NETCore.App facades such
-      # as System.Threading or mscorlib shadows the ref pack with forwarders to
-      # System.Private.CoreLib (CS1069 on .NET 10). Only add WinForms desktop
-      # assemblies that sit outside the default ref pack.
+      # PowerShell 7 replaces its default $PSHOME/ref assembly list whenever
+      # -ReferencedAssemblies is passed, while runtime Microsoft.NETCore.App
+      # facades forward types to System.Private.CoreLib (CS1069). Feed the
+      # compile-time $PSHOME/ref pack plus the WinForms desktop assemblies.
       $referenceAssemblies = New-Object 'System.Collections.Generic.List[string]'
-      foreach ($candidate in @(
-        [System.Windows.Forms.Control].Assembly.Location,
-        [System.ComponentModel.Component].Assembly.Location
-      )) {
-        if (-not [string]::IsNullOrWhiteSpace($candidate)) {
-          [void]$referenceAssemblies.Add($candidate)
+      $seenNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+      $refDir = Join-Path $PSHOME 'ref'
+      if (Test-Path -LiteralPath $refDir) {
+        foreach ($refFile in (Get-ChildItem -LiteralPath $refDir -Filter '*.dll' -File -ErrorAction SilentlyContinue)) {
+          if ($seenNames.Add($refFile.Name)) {
+            [void]$referenceAssemblies.Add($refFile.FullName)
+          }
+        }
+      } else {
+        foreach ($name in @(
+          'System.Runtime',
+          'System.Threading',
+          'System.Threading.ThreadPool',
+          'System.ComponentModel.Primitives',
+          'System.Drawing.Primitives'
+        )) {
+          [void]$referenceAssemblies.Add($name)
         }
       }
+      $winFormsLocation = [System.Windows.Forms.Control].Assembly.Location
+      if (-not [string]::IsNullOrWhiteSpace($winFormsLocation) -and $seenNames.Add([System.IO.Path]::GetFileName($winFormsLocation))) {
+        [void]$referenceAssemblies.Add($winFormsLocation)
+      }
       foreach ($loaded in [System.AppDomain]::CurrentDomain.GetAssemblies()) {
-        if ($loaded.IsDynamic) { continue }
+        if ($loaded.IsDynamic -or [string]::IsNullOrWhiteSpace($loaded.Location)) { continue }
         $asmName = $loaded.GetName().Name
         if ($asmName -in @(
           'System.Windows.Forms',
           'System.Windows.Forms.Primitives',
-          'System.ComponentModel.Primitives',
-          'System.Drawing.Common',
-          'System.Drawing.Primitives'
-        ) -and -not [string]::IsNullOrWhiteSpace($loaded.Location)) {
+          'System.Drawing.Common'
+        ) -and $seenNames.Add([System.IO.Path]::GetFileName($loaded.Location))) {
           [void]$referenceAssemblies.Add($loaded.Location)
         }
       }
-      $references = @($referenceAssemblies | Select-Object -Unique)
+      $references = @($referenceAssemblies)
     } else {
       $references = @('System.Windows.Forms', 'System')
     }
