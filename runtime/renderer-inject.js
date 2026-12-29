@@ -67,10 +67,17 @@
   // re-evaluates these stylesheet conditions during every native hover update.
   const liveAppearancePredicates = new Set([
     ':has(> .w-90.rounded-xl > .h-toolbar)', ':has([role="tooltip"][id])',
-    ':has([data-ds-part="composer"]:focus-within)', ':has([data-ds-part="home"])',
   ]);
   const CSS_PREDICATES = __DREAM_SKIN_CSS_PREDICATES_JSON__
     .filter((item) => cssText.includes(item.selector) && !liveAppearancePredicates.has(item.selector));
+  // These predicates have a single, narrow subject in dream-skin.css.
+  // Only retain possible owners, not every ancestor of every chat table.
+  const fadeSelector = "[data-app-shell-main-content-top-fade]";
+  const subjects = new Map([
+    [":has(*)", fadeSelector],
+    [":has(table)", '[data-testid="image-preview-dismiss-area"] > *'],
+    [":has([data-codex-composer-root])", "[data-sticky]"],
+  ]);
   for (const { selector, replacement } of CSS_PREDICATES) {
     cssText = cssText.replaceAll(selector, replacement);
   }
@@ -175,11 +182,18 @@
   const artUrl = (() => {
     const comma = artDataUrl.indexOf(",");
     const mime = /^data:([^;,]+)/.exec(artDataUrl)?.[1] || "image/png";
-    const binary = atob(artDataUrl.slice(comma + 1));
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const encoded = artDataUrl.slice(comma + 1);
+    let bytes;
+    if (typeof Uint8Array.fromBase64 === "function") {
+      bytes = Uint8Array.fromBase64(encoded);
+    } else {
+      const binary = atob(encoded);
+      bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    }
     return URL.createObjectURL(new Blob([bytes], { type: mime }));
   })();
+  artDataUrl = null;
 
   const cssString = (value) => JSON.stringify(String(value ?? ""));
 
@@ -826,17 +840,45 @@
 
   // Codex 26.930 retains previous routes in the DOM. Their anchors must not
   // select the active scope or receive public theme-part markers.
+  // A pass may ask for the same shell, composer or route several times.
+  // Never keep a snapshot across mutations or retain a detached route.
+  let passQueries = null;
   const queryAll = (selector) => {
     if (!selector) return [];
+    if (passQueries?.has(selector)) return passQueries.get(selector);
     try {
-      return [...document.querySelectorAll(selector)]
+      const nodes = [...document.querySelectorAll(selector)]
         .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
+      passQueries?.set(selector, nodes);
+      return nodes;
     } catch { return []; }
   };
   const selectorHit = (key) => queryAll(selectorByKey.get(key)?.selector).length > 0;
   const stableTestidHit = (testid) => queryAll(stableTestidSelector(testid)).length > 0;
 
   const partNodes = new Set();
+  // A live :has(composer:focus-within) makes Blink recheck unrelated
+  // descendants on every insertion. Track just the focused composer's
+  // containing main regions. The stylesheet still gates on :focus-within.
+  const focusAttr = "data-dream-composer-focused";
+  const focusOwners = new Set();
+  const syncComposerFocus = (target) => {
+    const composer = target?.closest?.('[data-ds-part="composer"]');
+    for (const owner of focusOwners) {
+      if (composer && owner !== composer && owner.contains(composer) &&
+          owner.getAttribute("role") === "main") continue;
+      owner.removeAttribute(focusAttr);
+      focusOwners.delete(owner);
+    }
+    for (let owner = composer?.parentElement; owner; owner = owner.parentElement) {
+      if (owner.getAttribute("role") !== "main" || focusOwners.has(owner)) continue;
+      owner.setAttribute(focusAttr, "true");
+      focusOwners.add(owner);
+    }
+  };
+  const onFocusChange = (event) => {
+    syncComposerFocus(event.type === "focusout" ? event.relatedTarget : event.target);
+  };
   const composerBorderRestores = new Map();
   const selectorNodes = (key) => queryAll(selectorByKey.get(key)?.selector);
   const genericNodes = (selector) => queryAll(selector)
@@ -1009,19 +1051,33 @@
       partNodes.add(node);
     }
     refreshComposerBorders(composerNodes);
+    syncComposerFocus(document.activeElement);
   };
 
   const predicateNodes = CSS_PREDICATES.map(() => new Set());
+  // querySelectorAll already proves that each leaf matches. For a simple
+  // descendant test this also proves :has() for every ancestor. Leave
+  // compound paths, sibling and child combinators to the browser.
+  const simpleLeaves = new Set([
+    '[data-ds-part="main"]',
+    '[data-ds-part="home"]', '[data-testid="home-icon"]', 'input[type="text"]',
+    selectorByKey.get("shell-main")?.selector, selectorByKey.get("home-utility")?.selector,
+  ]);
+  const provenByLeaf = CSS_PREDICATES.map(({ branches }) => branches.length > 0 &&
+    branches.every(({ selector, relation }) => relation === "descendant" && simpleLeaves.has(selector)));
   const refreshPredicates = () => {
     if (!CSS_PREDICATES.length) return;
     const startedAt = now();
     metrics.predicatePasses += 1;
+    const leaves = new Map();
     CSS_PREDICATES.forEach(({ selector, attribute, branches }, index) => {
       // Find the rare landmarks first. Running an unanchored :has() query over
       // every element repeats subtree searches, even when the landmark is absent.
-      const candidates = new Set();
-      for (const branch of branches) {
-        for (const leaf of document.querySelectorAll(branch.selector)) {
+      const subject = subjects.get(selector);
+      const candidates = new Set(subject ? document.querySelectorAll(subject) : []);
+      for (const branch of subject ? [] : branches) {
+        if (!leaves.has(branch.selector)) leaves.set(branch.selector, document.querySelectorAll(branch.selector));
+        for (const leaf of leaves.get(branch.selector)) {
           if (branch.relation === "sibling" || branch.relation === "adjacent") {
             for (let ancestor = leaf; ancestor; ancestor = ancestor.parentElement) {
               for (let sibling = ancestor.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
@@ -1029,14 +1085,20 @@
               }
             }
           } else {
-            for (let ancestor = leaf.parentElement; ancestor; ancestor = ancestor.parentElement) candidates.add(ancestor);
+            for (let ancestor = leaf.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (provenByLeaf[index] && candidates.has(ancestor)) break;
+              candidates.add(ancestor);
+            }
           }
         }
       }
       // Native editor contents never own these structural skin surfaces.
       // Their mutation observer normalizes unexpected attribute writes.
-      const desired = new Set([...candidates].filter((node) =>
-        !node.closest?.('[contenteditable="true"], .ProseMirror') && node.matches(selector)));
+      const desired = candidates;
+      for (const node of candidates) {
+        if (node.closest?.('[contenteditable="true"], .ProseMirror') ||
+            (!provenByLeaf[index] && !node.matches(selector))) desired.delete(node);
+      }
       const previous = predicateNodes[index];
       for (const node of previous) {
         if (!desired.has(node)) {
@@ -1121,11 +1183,17 @@
     if (!root) return;
     metrics.ensureCalls += 1;
     if (rootPass) applyRootState(root);
-    if (partPass) {
-      refreshParts();
-      refreshPredicates();
+    if (!partPass && !scopePass) return;
+    passQueries = new Map();
+    try {
+      if (partPass) {
+        refreshParts();
+        refreshPredicates();
+      }
+      if (scopePass) refreshScope();
+    } finally {
+      passQueries = null;
     }
-    if (scopePass) refreshScope();
   };
 
   const cleanup = () => {
@@ -1144,6 +1212,9 @@
         root.style.removeProperty(property);
       }
     }
+    document.removeEventListener?.("focusin", onFocusChange, true);
+    document.removeEventListener?.("focusout", onFocusChange, true);
+    syncComposerFocus(null);
     removeParts();
     removePredicates();
     state?.rootObserver?.disconnect();
@@ -1198,8 +1269,37 @@
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
     const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    // Check only changed subtrees. Detached nodes no longer match selectors
+    // with ancestors, so include standalone leaves and existing markers too.
+    const landmarks = [
+      ...["shell-main", "left-panel", "header-tint", "home-icon", "home-banners",
+        "composer-chrome", "home-utility", "game-source", "project-selector", "thread-surface",
+        "message", "settings-panel", "overlay-popper"].map(key => selectorByKey.get(key)?.selector),
+      ...CSS_PREDICATES.flatMap(item => item.selector === ":has(*)"
+        ? [fadeSelector] : item.branches.map(branch => branch.selector)),
+      ...CSS_PREDICATES.map(item => `[${item.attribute}]`),
+      '[data-ds-part], main, aside, nav, header, pre, button, input, textarea, table, [role], [contenteditable]',
+      '[data-radix-popper-content-wrapper] > [data-state="open"]',
+      '[data-testid], [data-app-shell-active-page], [data-rail-home-surface], [data-user-message-bubble]',
+      '[class*="max-w-"][class*="rounded-2xl"][class*="text-start"], [data-markdown-copy="code-block"]',
+      '[data-local-conversation-item-target-ids], [data-composer-utility-bar-scroll-area], [data-composer-footer-responsive]',
+      '[class*="_ComposerLayoutFooter_"], [class*="_footer_"], [data-radix-menu-content], [data-composer-overlay-floating-ui]',
+    ].filter(Boolean).join(",");
+    const changesParts = (nodes) => {
+      if (!nodes) return true;
+      for (const node of nodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches(landmarks) || (node.childElementCount && node.querySelector(landmarks))) return true;
+      }
+      return false;
+    };
     partObserver = new MutationObserver((records) => {
+      if (scheduler.parts && scheduler.scope) return;
       const changed = records.some((record) => {
+        if (record.type === "childList") {
+          return record.target?.matches?.(fadeSelector) ||
+            changesParts(record.addedNodes) || changesParts(record.removedNodes);
+        }
         if (record.type !== "attributes") return true;
         const current = record.target.getAttribute(record.attributeName);
         if (record.oldValue === current) return false;
@@ -2994,6 +3094,8 @@
     detectShellAppearance,
   };
   const firstEnsureStartedAt = now();
+  document.addEventListener?.("focusin", onFocusChange, true);
+  document.addEventListener?.("focusout", onFocusChange, true);
   ensure({ root: true, parts: true });
   const initialScope = refreshScope();
   metrics.firstEnsureMs = Number((now() - firstEnsureStartedAt).toFixed(3));
@@ -3013,7 +3115,7 @@
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
         "data-app-shell-active-page", "data-rail-home-surface", "data-codex-composer-root", "type",
-        "data-mention-list-scroll-area",
+        "data-mention-list-scroll-area", "data-app-shell-main-content-top-fade", "data-sticky",
       ],
     });
   };

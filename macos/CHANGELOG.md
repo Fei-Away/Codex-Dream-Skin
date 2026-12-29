@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 减少长对话中输入文字、切换焦点和打开菜单时的重复界面检查，缓解启用皮肤后的交互卡顿（[#527](https://github.com/Fei-Away/Codex-Dream-Skin/issues/527)）。
+
 ## 1.6.0-beta.5 (Pre-release)
 
 - 修复应用皮肤后在最大化、全屏或宽窗口下 Codex 回复中的 Markdown 表格向左越出消息卡片、右侧留白且边缘文字被渐隐遮罩淡化的问题；宽表与窄表均与消息正文对齐，保留宽表横向滚动、键盘焦点框与表格展开预览（[#504](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)，[#515](https://github.com/Fei-Away/Codex-Dream-Skin/pull/515)，感谢 @Susannasusu）。
