@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "environment": {
+    "browser": "Chrome/158.0.8127.108",
+    "platform": "darwin",
+    "arch": "arm64",
+    "osRelease": "27.2.0",
+    "fontHash": "7f92ccc95e79b25e44009d6e565c05deb553f494ca1799aa60b6ae07a4bffd2a",
+    "deviceScaleFactor": 1
+  },
+  "cases": {
+    "macos-home-light-320": {
+      "width": 320,
+      "height": 800,
+      "route": "home",
+      "shell": "light",
+      "safeArea": "left",
+      "taskMode": "ambient",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "macos-home-dark-320": {
+      "width": 320,
+      "height": 800,
+      "route": "home",
+      "shell": "dark",
+      "safeArea": "left",
+      "taskMode": "ambient",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "macos-home-light-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "home",
+      "shell": "light",
+      "safeArea": "center",
+      "taskMode": "banner",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "macos-home-dark-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "home",
+      "shell": "dark",
+      "safeArea": "center",
+      "taskMode": "banner",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "macos-thread-light-768": {
+      "width": 768,
+      "height": 800,
+      "route": "thread",
+      "shell": "light",
+      "safeArea": "right",
+      "taskMode": "full",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "macos-thread-dark-768": {
+      "width": 768,
+      "height": 800,
+      "route": "thread",
+      "shell": "dark",
+      "safeArea": "right",
+      "taskMode": "full",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "macos-thread-light-1920": {
+      "width": 1920,
+      "height": 800,
+      "route": "thread",
+      "shell": "light",
+      "safeArea": "none",
+      "taskMode": "ambient",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "macos-thread-dark-1920": {
+      "width": 1920,
+      "height": 800,
+      "route": "thread",
+      "shell": "dark",
+      "safeArea": "none",
+      "taskMode": "ambient",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "macos-settings-light-320": {
+      "width": 320,
+      "height": 800,
+      "route": "settings",
+      "shell": "light",
+      "safeArea": "center",
+      "taskMode": "ambient",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "macos-settings-dark-320": {
+      "width": 320,
+      "height": 800,
+      "route": "settings",
+      "shell": "dark",
+      "safeArea": "center",
+      "taskMode": "ambient",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "macos-settings-light-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "settings",
+      "shell": "light",
+      "safeArea": "left",
+      "taskMode": "banner",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "macos-settings-dark-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "settings",
+      "shell": "dark",
+      "safeArea": "left",
+      "taskMode": "banner",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "windows-home-light-320": {
+      "width": 320,
+      "height": 800,
+      "route": "home",
+      "shell": "light",
+      "safeArea": "left",
+      "taskMode": "ambient",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "windows-home-dark-320": {
+      "width": 320,
+      "height": 800,
+      "route": "home",
+      "shell": "dark",
+      "safeArea": "left",
+      "taskMode": "ambient",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "windows-home-light-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "home",
+      "shell": "light",
+      "safeArea": "center",
+      "taskMode": "banner",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "windows-home-dark-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "home",
+      "shell": "dark",
+      "safeArea": "center",
+      "taskMode": "banner",
+      "readinessCase": "L1 Home",
+      "scopeLevel": "L1"
+    },
+    "windows-thread-light-768": {
+      "width": 768,
+      "height": 800,
+      "route": "thread",
+      "shell": "light",
+      "safeArea": "right",
+      "taskMode": "full",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "windows-thread-dark-768": {
+      "width": 768,
+      "height": 800,
+      "route": "thread",
+      "shell": "dark",
+      "safeArea": "right",
+      "taskMode": "full",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "windows-thread-light-1920": {
+      "width": 1920,
+      "height": 800,
+      "route": "thread",
+      "shell": "light",
+      "safeArea": "none",
+      "taskMode": "ambient",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "windows-thread-dark-1920": {
+      "width": 1920,
+      "height": 800,
+      "route": "thread",
+      "shell": "dark",
+      "safeArea": "none",
+      "taskMode": "ambient",
+      "readinessCase": "L1 thread",
+      "scopeLevel": "L1"
+    },
+    "windows-settings-light-320": {
+      "width": 320,
+      "height": 800,
+      "route": "settings",
+      "shell": "light",
+      "safeArea": "center",
+      "taskMode": "ambient",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "windows-settings-dark-320": {
+      "width": 320,
+      "height": 800,
+      "route": "settings",
+      "shell": "dark",
+      "safeArea": "center",
+      "taskMode": "ambient",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "windows-settings-light-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "settings",
+      "shell": "light",
+      "safeArea": "left",
+      "taskMode": "banner",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    },
+    "windows-settings-dark-1280": {
+      "width": 1280,
+      "height": 800,
+      "route": "settings",
+      "shell": "dark",
+      "safeArea": "left",
+      "taskMode": "banner",
+      "readinessCase": "L0 settings with visible anchor",
+      "scopeLevel": "L0"
+    }
+  },
+  "sources": {
+    "macos": {
+      "cssHash": "5b96b587437872902c8962c82c57423e37a6bba579e167fa9e750a34bcc61b7d",
+      "templateHash": "be78ff1fc38bcc1051b0a16dceeeb51e8ff0a8e19ecc881cdb890b92d7e7ce15"
+    },
+    "windows": {
+      "cssHash": "742deeaa7b92efdd445f3022dcf2f8ea9ae864090ebbb57acb385f984b8dc862",
+      "templateHash": "be78ff1fc38bcc1051b0a16dceeeb51e8ff0a8e19ecc881cdb890b92d7e7ce15"
+    }
+  },
+  "images": {
+    "macos-home-light-320": "c3f174e3820b07a3b64763e5d8a5a471547a1f18469d2524b928f1e4e784abe9",
+    "macos-home-dark-320": "abc3804e14a0b9920280be2a926596de870494969d5f30f115cd484e539c0b43",
+    "macos-home-light-1280": "c97ccb36032e9263a5fe76f4fb7bac29208cd876b5d6101c4d4fe600b3d4e34c",
+    "macos-home-dark-1280": "18ee06d0396f20d40fa0556551843170eefa9ff4064dc2d5f91659832c56a804",
+    "macos-thread-light-768": "f2e884d2606336f08cf751f0ba889d2712f6e08d42dbe80d5dbea2d212396de8",
+    "macos-thread-dark-768": "df36712fd1d92e2137212b0d5723a1462a5e1311a9fb0e18c9de9ea29285bd72",
+    "macos-thread-light-1920": "92a755848015204e89dd36f5815568603f97b885af6363fd752987cdf14f1810",
+    "macos-thread-dark-1920": "67d1238fab306a4096d093129eda91305174c688ba6efb131464d3b5c1541cc1",
+    "macos-settings-light-320": "265584208c9116bf2b6096dd4a6daa10380eb29f6e0c3a7b3062dbbd7c1a1502",
+    "macos-settings-dark-320": "cf14f855663e41d72cf206ecfe25104252e8af9696f696c65a40bd3cac4f6303",
+    "macos-settings-light-1280": "b78bd380d1164a47530ee038242bcc8b0537180603b2175c9998d5973d13045d",
+    "macos-settings-dark-1280": "8e94370c6bbcb6cd6bf8feef6c3b424ab6a1ad1947547d192d230ad489aefa77",
+    "windows-home-light-320": "c3f174e3820b07a3b64763e5d8a5a471547a1f18469d2524b928f1e4e784abe9",
+    "windows-home-dark-320": "abc3804e14a0b9920280be2a926596de870494969d5f30f115cd484e539c0b43",
+    "windows-home-light-1280": "c97ccb36032e9263a5fe76f4fb7bac29208cd876b5d6101c4d4fe600b3d4e34c",
+    "windows-home-dark-1280": "18ee06d0396f20d40fa0556551843170eefa9ff4064dc2d5f91659832c56a804",
+    "windows-thread-light-768": "f2e884d2606336f08cf751f0ba889d2712f6e08d42dbe80d5dbea2d212396de8",
+    "windows-thread-dark-768": "df36712fd1d92e2137212b0d5723a1462a5e1311a9fb0e18c9de9ea29285bd72",
+    "windows-thread-light-1920": "92a755848015204e89dd36f5815568603f97b885af6363fd752987cdf14f1810",
+    "windows-thread-dark-1920": "67d1238fab306a4096d093129eda91305174c688ba6efb131464d3b5c1541cc1",
+    "windows-settings-light-320": "265584208c9116bf2b6096dd4a6daa10380eb29f6e0c3a7b3062dbbd7c1a1502",
+    "windows-settings-dark-320": "cf14f855663e41d72cf206ecfe25104252e8af9696f696c65a40bd3cac4f6303",
+    "windows-settings-light-1280": "b78bd380d1164a47530ee038242bcc8b0537180603b2175c9998d5973d13045d",
+    "windows-settings-dark-1280": "8e94370c6bbcb6cd6bf8feef6c3b424ab6a1ad1947547d192d230ad489aefa77"
+  },
+  "threshold": {
+    "channel": 16,
+    "ratio": 0.001
+  },
+  "reason": "Initial synthetic seed; inspect snapshots and review the source/matrix in the integration PR"
+}
