@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0-beta.6 (Pre-release)
+
+- 修复长对话中启用静态皮肤后点击、输入与滚动卡顿的问题：过滤非结构性 DOM 噪声与编辑器输入抖动、按宿主作用域收紧全树样式条件扫描、移除会话区根级交互样式重算，并在未启用自定义外观覆盖时省略空闲交互规则（[#527](https://github.com/Fei-Away/Codex-Dream-Skin/issues/527)，[#529](https://github.com/Fei-Away/Codex-Dream-Skin/pull/529)，感谢 @NIU-2025）。
+- 适配新版 Codex `26.1218` 界面层：清除主区顶部明暗断层与圆角遮罩、右侧分栏重叠黑底及对话底栏暗带，并为会话与新标签页滚动条补齐主题配色（[#529](https://github.com/Fei-Away/Codex-Dream-Skin/pull/529)）。
+- 降低后台空闲轮询开销：菜单栏状态刷新改由应用生命周期与状态目录事件驱动并按状态自动拉长兜底间隔，注入器对无变化状态文件跳过重复解析并在 Codex 关闭时暂停读盘重编，同时对排除的 Pet 窗口快速退出并停止早期引导计时器（[#529](https://github.com/Fei-Away/Codex-Dream-Skin/pull/529)）。
+- [v1.6.0-beta.6 完整发布说明](../docs/releases/v1.6.0-beta.6.md)
+
 ## 1.6.0-beta.5 (Pre-release)
 
 - 修复应用皮肤后在最大化、全屏或宽窗口下 Codex 回复中的 Markdown 表格向左越出消息卡片、右侧留白且边缘文字被渐隐遮罩淡化的问题；宽表与窄表均与消息正文对齐，保留宽表横向滚动、键盘焦点框与表格展开预览（[#504](https://github.com/Fei-Away/Codex-Dream-Skin/issues/504)，[#515](https://github.com/Fei-Away/Codex-Dream-Skin/pull/515)，感谢 @Susannasusu）。
