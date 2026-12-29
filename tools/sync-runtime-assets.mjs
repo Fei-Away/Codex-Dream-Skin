@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { cssPredicateManifest } from "./css-predicate-cache.mjs";
+import { cssPredicateManifest, validateScopedPredicateHosts } from "./css-predicate-cache.mjs";
 import { adaptWindowsHomeCss } from "./windows-home-css.mjs";
 import { adaptWindowsReducedMotionCss } from "./windows-motion-css.mjs";
 import { validateAppearancePresets } from "../runtime/theme-preferences.mjs";
@@ -62,6 +62,7 @@ function compileRuntime(source, expandedCss) {
   if (source.split(predicateToken).length - 1 !== 1) {
     throw new Error(`runtime/renderer-inject.js must contain exactly one ${predicateToken} token`);
   }
+  validateScopedPredicateHosts(expandedCss);
   return source.replace(token, () => JSON.stringify(runtimeContract))
     .replace(predicateToken, () => JSON.stringify(cssPredicateManifest(expandedCss)));
 }

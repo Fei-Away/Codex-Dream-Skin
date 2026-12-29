@@ -26,6 +26,7 @@ $showEvent = [System.Threading.EventWaitHandle]::new($false,
 $acquired = $false
 $notify = $null
 $trayIcon = $null
+$showHost = $null
 try {
   try { $acquired = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $acquired = $true }
   if (-not $acquired) {
@@ -464,18 +465,116 @@ try {
       Show-DreamSkinTrayError -Message $_.Exception.Message
     }
   })
-  $showTimer = [System.Windows.Forms.Timer]::new()
-  $showTimer.Interval = 400
-  $showTimer.add_Tick({
-    if ($showEvent.WaitOne(0)) {
-      try { Start-DreamSkinThemeManager } catch { Show-DreamSkinTrayError -Message $_.Exception.Message }
+  function Initialize-DreamSkinTrayShowSignalHost {
+    if ('CodexDreamSkin.TrayShowSignalHost' -as [type]) { return }
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+      # PowerShell 7 replaces its default $PSHOME/ref assembly list whenever
+      # -ReferencedAssemblies is passed, while runtime Microsoft.NETCore.App
+      # facades forward types to System.Private.CoreLib (CS1069). Feed the
+      # compile-time $PSHOME/ref pack plus the WinForms desktop assemblies.
+      $referenceAssemblies = New-Object 'System.Collections.Generic.List[string]'
+      $seenNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+      $refDir = Join-Path $PSHOME 'ref'
+      if (Test-Path -LiteralPath $refDir) {
+        foreach ($refFile in (Get-ChildItem -LiteralPath $refDir -Filter '*.dll' -File -ErrorAction SilentlyContinue)) {
+          if ($seenNames.Add($refFile.Name)) {
+            [void]$referenceAssemblies.Add($refFile.FullName)
+          }
+        }
+      } else {
+        foreach ($name in @(
+          'System.Runtime',
+          'System.Threading',
+          'System.Threading.ThreadPool',
+          'System.ComponentModel.Primitives',
+          'System.Drawing.Primitives'
+        )) {
+          [void]$referenceAssemblies.Add($name)
+        }
+      }
+      $winFormsLocation = [System.Windows.Forms.Control].Assembly.Location
+      if (-not [string]::IsNullOrWhiteSpace($winFormsLocation) -and $seenNames.Add([System.IO.Path]::GetFileName($winFormsLocation))) {
+        [void]$referenceAssemblies.Add($winFormsLocation)
+      }
+      foreach ($loaded in [System.AppDomain]::CurrentDomain.GetAssemblies()) {
+        if ($loaded.IsDynamic -or [string]::IsNullOrWhiteSpace($loaded.Location)) { continue }
+        $asmName = $loaded.GetName().Name
+        if ($asmName -in @(
+          'System.Windows.Forms',
+          'System.Windows.Forms.Primitives',
+          'System.Drawing.Common'
+        ) -and $seenNames.Add([System.IO.Path]::GetFileName($loaded.Location))) {
+          [void]$referenceAssemblies.Add($loaded.Location)
+        }
+      }
+      $references = @($referenceAssemblies)
+    } else {
+      $references = @('System.Windows.Forms', 'System')
     }
+    Add-Type -ReferencedAssemblies $references -TypeDefinition @'
+using System;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace CodexDreamSkin {
+  public sealed class TrayShowSignalHost : Control {
+    public event EventHandler ShowRequested;
+    private RegisteredWaitHandle waitRegistration;
+
+    public void Attach(EventWaitHandle waitHandle) {
+      if (waitHandle == null) throw new ArgumentNullException("waitHandle");
+      IntPtr handle = this.Handle;
+      if (handle == IntPtr.Zero) throw new InvalidOperationException("Failed to create tray signal window handle.");
+      var previous = Interlocked.Exchange(ref waitRegistration, null);
+      if (previous != null) {
+        try { previous.Unregister(null); } catch {}
+      }
+      waitRegistration = ThreadPool.RegisterWaitForSingleObject(
+        waitHandle,
+        (state, timedOut) => {
+          if (timedOut || this.IsDisposed || !this.IsHandleCreated) return;
+          try {
+            this.BeginInvoke((MethodInvoker)RaiseShowRequested);
+          } catch (ObjectDisposedException) {
+          } catch (InvalidOperationException) {
+          }
+        },
+        null,
+        Timeout.Infinite,
+        false
+      );
+    }
+
+    private void RaiseShowRequested() {
+      if (this.IsDisposed) return;
+      var handler = ShowRequested;
+      if (handler != null) handler(this, EventArgs.Empty);
+    }
+
+    protected override void Dispose(bool disposing) {
+      if (disposing) {
+        var registration = Interlocked.Exchange(ref waitRegistration, null);
+        if (registration != null) {
+          try { registration.Unregister(null); } catch {}
+        }
+      }
+      base.Dispose(disposing);
+    }
+  }
+}
+'@
+  }
+
+  Initialize-DreamSkinTrayShowSignalHost
+  $showHost = [CodexDreamSkin.TrayShowSignalHost]::new()
+  $showHost.add_ShowRequested({
+    try { Start-DreamSkinThemeManager } catch { Show-DreamSkinTrayError -Message $_.Exception.Message }
   })
-  $showTimer.Start()
+  $showHost.Attach($showEvent)
   if ($ShowWindow) { Start-DreamSkinThemeManager }
   [System.Windows.Forms.Application]::Run()
 } finally {
-  if ($null -ne $showTimer) { $showTimer.Dispose() }
+  if ($null -ne $showHost) { $showHost.Dispose() }
   if ($null -ne $script:trayApplyOperation) {
     $script:trayApplyOperation.Timer.Dispose()
     $script:trayApplyOperation.Process.Dispose()
