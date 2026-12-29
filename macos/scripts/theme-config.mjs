@@ -104,7 +104,9 @@ function tomlTableHeaders(content) {
     if (arrayDepth === 0 && isTomlTableHeader(structure)) {
       headers.push({
         index: offset,
-        bodyStart: offset + line.length,
+        // Keep the header's line ending in the body so an empty table at EOF
+        // can be distinguished from a header already followed by a newline.
+        bodyStart: offset + line.replace(/\r?\n$/, "").length,
         desktop: /^[\t ]*\[[\t ]*desktop[\t ]*\][\t ]*(?:#[^\r\n]*)?(?:\r?\n)?$/.test(line),
       });
     } else {
@@ -203,16 +205,18 @@ function validateBackup(backup) {
 }
 
 function replaceSetting(body, key, line) {
-  const { positions } = settingLines(body, key);
-  const newline = body.includes("\r\n") ? "\r\n" : "\n";
+  const { matches, positions } = settingLines(body, key);
   const match = positions[0];
   if (match) {
-    return body.slice(0, match.index) + (line === null ? "" : `${line}${newline}`)
-      + body.slice(match.index + match.length);
+    const before = body.slice(0, match.index);
+    if (line !== null) return before + line + body.slice(match.index + matches[0].length);
+    // An unterminated last setting owns the separator before it.
+    if (match.length === matches[0].length) return before.replace(/\r?\n$/, "");
+    return before + body.slice(match.index + match.length);
   }
   if (line === null) return body;
-  const separator = body.length && !body.endsWith("\n") ? newline : "";
-  return `${body}${separator}${line}${newline}`;
+  const newline = body.includes("\r\n") ? "\r\n" : "\n";
+  return body.endsWith("\n") ? `${body}${line}${newline}` : `${body}${newline}${line}`;
 }
 
 async function atomicWrite(file, value, modeBits, expectedBytes = null, expectedStat = null) {
