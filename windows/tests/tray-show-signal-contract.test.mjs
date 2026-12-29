@@ -17,16 +17,11 @@ test("Windows tray wakes ThemeManager via kernel EventWaitHandle without 400ms t
   assert.match(traySource, /\$showHost\.add_ShowRequested\(/);
   assert.match(traySource, /\$showHost\.Attach\(\$showEvent\)/);
   assert.match(traySource, /if \(\$null -ne \$showHost\) \{ \$showHost\.Dispose\(\) \}/);
-  // PowerShell 7 (.NET 8) requires explicit threading/runtime references when -ReferencedAssemblies is set.
-  for (const token of [
-    "System.Runtime",
-    "System.Threading",
-    "System.Threading.ThreadPool",
-    "System.ComponentModel.Primitives",
-    "System.Windows.Forms.Primitives",
-  ]) {
-    assert.ok(traySource.includes(`'${token}'`), `missing .NET 8 / PS 7 reference assembly: ${token}`);
-  }
+  // On PowerShell 7 (Core), only pass WinForms desktop assemblies so we do not shadow
+  // PowerShell's compile-time ref pack with runtime System.Threading/mscorlib forwarders.
+  assert.match(traySource, /\$PSVersionTable\.PSEdition -eq 'Core'/);
+  assert.ok(traySource.includes("'System.Windows.Forms.Primitives'"));
+  assert.doesNotMatch(traySource, /'System\.Threading'|'mscorlib'|System\.Threading\.EventWaitHandle\]\.Assembly/);
   // Keep C# 5.0 compatibility for Windows PowerShell 5.1 csc.exe (no null-conditional ?. or nameof).
   const csharpBlock = traySource.match(/Add-Type[\s\S]*?-TypeDefinition @'\r?\n([\s\S]*?)\r?\n'@/);
   assert.ok(csharpBlock, "TrayShowSignalHost C# block must exist");
