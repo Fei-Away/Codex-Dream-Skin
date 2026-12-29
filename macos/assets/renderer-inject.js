@@ -20,7 +20,7 @@
     "data-dream-skin", SHELL_ATTR, "data-dream-upload-alpha",
     "data-dream-art-wide", "data-dream-art-safe", "data-dream-task-mode",
     "data-dream-art-safe-area", "data-dream-art-task-mode", "data-dream-art-aspect",
-    "data-dream-art-ready", "data-dream-appearance",
+    "data-dream-art-ready", "data-dream-appearance", "data-dream-composer-focused",
   ];
   const initialRoute = new URLSearchParams(String(location.search || ""))
     .get("initialRoute") || "";
@@ -59,16 +59,17 @@
       },
     ),
   );
+  const adaptedCommunityCss = hasCommunityCss ? adaptCommunityCss(cssText.slice(communityOffset)) : "";
   if (hasCommunityCss) {
-    cssText = baseCssText + adaptCommunityCss(cssText.slice(communityOffset));
+    cssText = baseCssText + adaptedCommunityCss;
   }
   // Cache structural :has() predicates as element markers. Chromium otherwise
   // re-evaluates these stylesheet conditions during every native hover update.
   const liveAppearancePredicates = new Set([
     ':has(> .w-90.rounded-xl > .h-toolbar)', ':has([role="tooltip"][id])',
-    ':has([data-ds-part="composer"]:focus-within)', ':has([data-ds-part="home"])',
+    ':has([data-ds-part="composer"]:focus-within)',
   ]);
-  const CSS_PREDICATES = [{"selector":":has([role=\"main\"])","attribute":"data-dream-has-0","branches":[{"selector":"[role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-0]), :is(* [role=\"main\"]):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]))","attribute":"data-dream-has-1","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-1]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"])","attribute":"data-dream-has-2","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-2]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]):not(*))"},{"selector":":has([data-testid=\"home-icon\"])","attribute":"data-dream-has-3","branches":[{"selector":"[data-testid=\"home-icon\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-3]), :is(* [data-testid=\"home-icon\"]):not(*))"},{"selector":":has(> .home-banners)","attribute":"data-dream-has-4","branches":[{"selector":".home-banners","relation":"child"}],"replacement":":is(:where([data-dream-has-4]), :is(* > .home-banners):not(*))"},{"selector":":has([data-ds-part=\"main\"])","attribute":"data-dream-has-5","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-5]), :is(* [data-ds-part=\"main\"]):not(*))"},{"selector":":has([data-ds-part=\"main\"], [data-ds-part=\"home\"])","attribute":"data-dream-has-6","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"},{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-6]), :is(* [data-ds-part=\"main\"], * [data-ds-part=\"home\"]):not(*))"},{"selector":":has(:is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"]))","attribute":"data-dream-has-7","branches":[{"selector":":is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-7]), :is(* :is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])):not(*))"},{"selector":":has(input[type=\"text\"])","attribute":"data-dream-has-8","branches":[{"selector":"input[type=\"text\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-8]), :is(* input[type=\"text\"]):not(*))"},{"selector":":has(> input[type=\"text\"])","attribute":"data-dream-has-9","branches":[{"selector":"input[type=\"text\"]","relation":"child"}],"replacement":":is(:where([data-dream-has-9]), :is(* > input[type=\"text\"]):not(*))"},{"selector":":has([data-codex-composer-root])","attribute":"data-dream-has-10","branches":[{"selector":"[data-codex-composer-root]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-10]), :is(* [data-codex-composer-root]):not(*))"},{"selector":":has(*)","attribute":"data-dream-has-11","branches":[{"selector":"*","relation":"descendant"}],"replacement":":is(:where([data-dream-has-11]), :is(* *):not(*))"},{"selector":":has(> .horizontal-scroll-fade-mask .group\\/project-selector)","attribute":"data-dream-has-12","branches":[{"selector":".horizontal-scroll-fade-mask .group\\/project-selector","relation":"child"}],"replacement":":is(:where([data-dream-has-12]), :is(* > .horizontal-scroll-fade-mask .group\\/project-selector):not(*))"},{"selector":":has(> [data-mention-list-scroll-area])","attribute":"data-dream-has-13","branches":[{"selector":"[data-mention-list-scroll-area]","relation":"child"}],"replacement":":is(:where([data-dream-has-13]), :is(* > [data-mention-list-scroll-area]):not(*))"},{"selector":":has(> [data-anchor-positioning])","attribute":"data-dream-has-14","branches":[{"selector":"[data-anchor-positioning]","relation":"child"}],"replacement":":is(:where([data-dream-has-14]), :is(* > [data-anchor-positioning]):not(*))"},{"selector":":has(~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-15","branches":[{"selector":"[role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table","relation":"sibling"}],"replacement":":is(:where([data-dream-has-15]), :is(* ~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has([data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-16","branches":[{"selector":"[data-testid=\"image-preview-dismiss-area\"] table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-16]), :is(* [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has(table)","attribute":"data-dream-has-17","branches":[{"selector":"table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-17]), :is(* table):not(*))"},{"selector":":has(> .w-90.rounded-xl > .h-toolbar)","attribute":"data-dream-has-18","branches":[{"selector":".w-90.rounded-xl > .h-toolbar","relation":"child"}],"replacement":":is(:where([data-dream-has-18]), :is(* > .w-90.rounded-xl > .h-toolbar):not(*))"},{"selector":":has([role=\"tooltip\"][id])","attribute":"data-dream-has-19","branches":[{"selector":"[role=\"tooltip\"][id]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-19]), :is(* [role=\"tooltip\"][id]):not(*))"},{"selector":":has([data-ds-part=\"composer\"]:focus-within)","attribute":"data-dream-has-20","branches":[{"selector":"[data-ds-part=\"composer\"]:focus-within","relation":"descendant"}],"replacement":":is(:where([data-dream-has-20]), :is(* [data-ds-part=\"composer\"]:focus-within):not(*))"},{"selector":":has([data-ds-part=\"home\"])","attribute":"data-dream-has-21","branches":[{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-21]), :is(* [data-ds-part=\"home\"]):not(*))"}]
+  const CSS_PREDICATES = [{"selector":":has([role=\"main\"])","attribute":"data-dream-has-0","branches":[{"selector":"[role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-0]), :is(* [role=\"main\"]):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]))","attribute":"data-dream-has-1","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-1]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"])","attribute":"data-dream-has-2","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-2]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]):not(*))"},{"selector":":has([data-testid=\"home-icon\"])","attribute":"data-dream-has-3","branches":[{"selector":"[data-testid=\"home-icon\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-3]), :is(* [data-testid=\"home-icon\"]):not(*))"},{"selector":":has(> .home-banners)","attribute":"data-dream-has-4","branches":[{"selector":".home-banners","relation":"child"}],"replacement":":is(:where([data-dream-has-4]), :is(* > .home-banners):not(*))"},{"selector":":has([data-ds-part=\"main\"])","attribute":"data-dream-has-5","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-5]), :is(* [data-ds-part=\"main\"]):not(*))"},{"selector":":has([data-ds-part=\"main\"], [data-ds-part=\"home\"])","attribute":"data-dream-has-6","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"},{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-6]), :is(* [data-ds-part=\"main\"], * [data-ds-part=\"home\"]):not(*))"},{"selector":":has(:is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"]))","attribute":"data-dream-has-7","branches":[{"selector":":is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-7]), :is(* :is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])):not(*))"},{"selector":":has(input[type=\"text\"])","attribute":"data-dream-has-8","branches":[{"selector":"input[type=\"text\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-8]), :is(* input[type=\"text\"]):not(*))"},{"selector":":has(> input[type=\"text\"])","attribute":"data-dream-has-9","branches":[{"selector":"input[type=\"text\"]","relation":"child"}],"replacement":":is(:where([data-dream-has-9]), :is(* > input[type=\"text\"]):not(*))"},{"selector":":has([data-codex-composer-root])","attribute":"data-dream-has-10","branches":[{"selector":"[data-codex-composer-root]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-10]), :is(* [data-codex-composer-root]):not(*))"},{"selector":":has(*)","attribute":"data-dream-has-11","branches":[{"selector":"*","relation":"descendant"}],"replacement":":is(:where([data-dream-has-11]), :is(* *):not(*))"},{"selector":":has(> .horizontal-scroll-fade-mask .group\\/project-selector)","attribute":"data-dream-has-12","branches":[{"selector":".horizontal-scroll-fade-mask .group\\/project-selector","relation":"child"}],"replacement":":is(:where([data-dream-has-12]), :is(* > .horizontal-scroll-fade-mask .group\\/project-selector):not(*))"},{"selector":":has(> [data-mention-list-scroll-area])","attribute":"data-dream-has-13","branches":[{"selector":"[data-mention-list-scroll-area]","relation":"child"}],"replacement":":is(:where([data-dream-has-13]), :is(* > [data-mention-list-scroll-area]):not(*))"},{"selector":":has(> [data-anchor-positioning])","attribute":"data-dream-has-14","branches":[{"selector":"[data-anchor-positioning]","relation":"child"}],"replacement":":is(:where([data-dream-has-14]), :is(* > [data-anchor-positioning]):not(*))"},{"selector":":has(~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-15","branches":[{"selector":"[role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table","relation":"sibling"}],"replacement":":is(:where([data-dream-has-15]), :is(* ~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has([data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-16","branches":[{"selector":"[data-testid=\"image-preview-dismiss-area\"] table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-16]), :is(* [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has(table)","attribute":"data-dream-has-17","branches":[{"selector":"table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-17]), :is(* table):not(*))"},{"selector":":has(> .w-90.rounded-xl > .h-toolbar)","attribute":"data-dream-has-18","branches":[{"selector":".w-90.rounded-xl > .h-toolbar","relation":"child"}],"replacement":":is(:where([data-dream-has-18]), :is(* > .w-90.rounded-xl > .h-toolbar):not(*))"},{"selector":":has([role=\"tooltip\"][id])","attribute":"data-dream-has-19","branches":[{"selector":"[role=\"tooltip\"][id]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-19]), :is(* [role=\"tooltip\"][id]):not(*))"},{"selector":":has([data-ds-part=\"home\"])","attribute":"data-dream-has-20","branches":[{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-20]), :is(* [data-ds-part=\"home\"]):not(*))"}]
     .filter((item) => cssText.includes(item.selector) && !liveAppearancePredicates.has(item.selector));
   const applyPredicateOptimizations = (source) => {
     let optimized = source;
@@ -77,9 +78,42 @@
     }
     return optimized;
   };
-  cssText = applyPredicateOptimizations(cssText);
   const optimizedBaseCssText = applyPredicateOptimizations(baseCssText);
-  const optimizedOriginalCssText = cssText;
+  const initialCommunityCssText = adaptedCommunityCss ? applyPredicateOptimizations(adaptedCommunityCss) : "";
+  let currentCommunityCssText = initialCommunityCssText;
+  // Omit inactive [data-dream-appearance] blocks from the active stylesheet so
+  // Blink does not register idle :focus-within/:hover or appearance rule-set
+  // invalidation work when the user has not enabled those overrides (#527).
+  const APPEARANCE_START = "/* DREAM_SKIN_APPEARANCE_START */";
+  const APPEARANCE_END = "/* DREAM_SKIN_APPEARANCE_END */";
+  const INTERACTIVE_APPEARANCE_START = "/* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */";
+  const INTERACTIVE_APPEARANCE_END = "/* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */";
+  const INTERACTIVE_APPEARANCE_FLAGS = new Set([
+    "messageFocused", "composerFocused", "message-clear", "message-focused-clear",
+  ]);
+  const stripMarkedBlocks = (source, startMarker, endMarker) => {
+    let cursor = 0;
+    let out = "";
+    while (cursor < source.length) {
+      const start = source.indexOf(startMarker, cursor);
+      if (start === -1) return cursor === 0 ? source : out + source.slice(cursor);
+      const end = source.indexOf(endMarker, start + startMarker.length);
+      if (end === -1) return source;
+      out += source.slice(cursor, start);
+      cursor = end + endMarker.length;
+    }
+    return out;
+  };
+  const projectBaseCss = (mode) => {
+    if (mode === "none") return stripMarkedBlocks(optimizedBaseCssText, APPEARANCE_START, APPEARANCE_END);
+    if (mode === "static") {
+      return stripMarkedBlocks(optimizedBaseCssText, INTERACTIVE_APPEARANCE_START, INTERACTIVE_APPEARANCE_END);
+    }
+    return optimizedBaseCssText;
+  };
+  let activeAppearanceMode = null;
+  let composerFocusedEnabled = false;
+  cssText = "";
   const ART = THEME.art && typeof THEME.art === "object" ? THEME.art : {};
   const ART_METADATA = THEME.artMetadata && typeof THEME.artMetadata === "object"
     ? THEME.artMetadata : null;
@@ -458,6 +492,14 @@
     if (borderOpacity !== null) enabled.push("border");
     if (enabled.length) setAttribute(root, "data-dream-appearance", enabled.join(" "));
     else root.removeAttribute("data-dream-appearance");
+    const nextAppearanceMode = !enabled.length ? "none"
+      : enabled.some((flag) => INTERACTIVE_APPEARANCE_FLAGS.has(flag)) ? "interactive" : "static";
+    if (nextAppearanceMode !== activeAppearanceMode) {
+      activeAppearanceMode = nextAppearanceMode;
+      applyProjectedStyle();
+    }
+    composerFocusedEnabled = enabled.includes("composerFocused");
+    syncComposerFocus(document.activeElement);
     if (userAlpha !== null) setStyleProperty(root, "--ds-user-surface-alpha", String(userAlpha));
     else root.style.removeProperty("--ds-user-surface-alpha");
     // Preserve authored spatial scrims when no opacity was explicitly requested.
@@ -771,7 +813,6 @@
       }
       const sheet = new CSSStyleSheet();
       if (typeof sheet.replaceSync !== "function") throw new Error("replaceSync is unavailable");
-      sheet.replaceSync(cssText);
       const retained = [...document.adoptedStyleSheets]
         .filter((candidate) => !styleRegistry.has(candidate));
       document.adoptedStyleSheets = [...retained, sheet];
@@ -787,12 +828,43 @@
 
     styleNode = document.getElementById(STYLE_ID) || document.createElement("style");
     styleNode.id = STYLE_ID;
-    styleNode.textContent = cssText;
     if (!styleNode.parentElement) (document.head || document.documentElement).appendChild(styleNode);
     styleMode = "style";
   };
 
-  const updateStyleText = (nextCss) => {
+  const syncComposerFocus = (focusTarget = document.activeElement) => {
+    const root = document.documentElement;
+    if (!root) return;
+    const hasDocFocus = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+    const focused = composerFocusedEnabled
+      && hasDocFocus
+      && Boolean(focusTarget?.closest?.('[data-ds-part="composer"]'));
+    if (focused) setAttribute(root, "data-dream-composer-focused", "true");
+    else root.removeAttribute("data-dream-composer-focused");
+  };
+  const onDocumentFocusIn = (event) => {
+    if (!composerFocusedEnabled) return;
+    syncComposerFocus(event?.target || document.activeElement);
+  };
+  const onDocumentFocusOut = (event) => {
+    if (!composerFocusedEnabled) return;
+    syncComposerFocus(event?.relatedTarget || null);
+  };
+  const onWindowBlur = () => {
+    if (!composerFocusedEnabled) return;
+    document.documentElement?.removeAttribute("data-dream-composer-focused");
+  };
+  const onWindowFocus = () => {
+    if (!composerFocusedEnabled) return;
+    syncComposerFocus(document.activeElement);
+  };
+
+  const applyProjectedStyle = () => {
+    const nextCss = projectBaseCss(activeAppearanceMode) + currentCommunityCssText;
+    if (nextCss === cssText) {
+      ensureStyle();
+      return;
+    }
     cssText = nextCss;
     if (styleMode === "adopted" && styleSheet) {
       try { styleSheet.replaceSync(nextCss); } catch {}
@@ -1323,6 +1395,7 @@
       if (rootPass) applyRootState(root);
       if (partPass) {
         const mainOrHomeChanged = refreshParts();
+        if (composerFocusedEnabled) syncComposerFocus(document.activeElement);
         if (mainOrHomeChanged) predicatePass = true;
       }
       if (predicatePass) refreshPredicates();
@@ -1357,6 +1430,14 @@
     state?.partObserver?.disconnect();
     if (bodyReadyHandler && typeof document.removeEventListener === "function") {
       document.removeEventListener("DOMContentLoaded", bodyReadyHandler);
+    }
+    if (typeof document.removeEventListener === "function") {
+      document.removeEventListener("focusin", onDocumentFocusIn, true);
+      document.removeEventListener("focusout", onDocumentFocusOut, true);
+    }
+    if (typeof window.removeEventListener === "function") {
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("focus", onWindowFocus);
     }
     if (state?.timer) clearInterval(state.timer);
     if (state?.scheduler?.timeout) clearTimeout(state.scheduler.timeout);
@@ -1734,7 +1815,7 @@
     if (config.controlMode === "native") {
       activeAppearanceEditor?.close();
       const baseline = appearanceEntry;
-      const baselineCss = optimizedOriginalCssText;
+      const baselineCommunityCss = currentCommunityCssText;
       const token = config.token;
       const zh = config.language === "zh";
       const PART_LABELS = {
@@ -1989,7 +2070,8 @@
         if (!saved && window[STATE_KEY]?.installToken === installToken && !window[DISABLED_KEY]) {
           appearanceEntry = baseline;
           appearanceOverrides = baseline.appearanceOverrides ?? {};
-          updateStyleText(baselineCss);
+          currentCommunityCssText = baselineCommunityCss;
+          applyProjectedStyle();
           applyRootState(document.documentElement);
         }
       };
@@ -2020,10 +2102,10 @@
         },
         previewCss(runtimeSource) {
           if (!check() || typeof runtimeSource !== "string") return false;
-          const nextCss = runtimeSource.length > 0
-            ? `${optimizedBaseCssText}\n${applyPredicateOptimizations(adaptCommunityCss(runtimeSource))}\n`
-            : optimizedBaseCssText;
-          updateStyleText(nextCss);
+          currentCommunityCssText = runtimeSource.length > 0
+            ? `\n${applyPredicateOptimizations(adaptCommunityCss(runtimeSource))}\n`
+            : "";
+          applyProjectedStyle();
           refreshParts();
           return true;
         },
@@ -3515,6 +3597,14 @@
   }
   if (navigationHandler && navigationApi) {
     navigationApi.addEventListener("navigate", navigationHandler);
+  }
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("focusin", onDocumentFocusIn, true);
+    document.addEventListener("focusout", onDocumentFocusOut, true);
+  }
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("focus", onWindowFocus);
   }
   const analysisPromise = artAnalysis ? Promise.resolve(null) : analyzeArt();
   window[STATE_KEY].analysisTimer = analysisTimer;

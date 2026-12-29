@@ -1807,6 +1807,106 @@ export async function runRendererRuntimeTest(assetRoot) {
     /html\[data-dream-skin="active"\]:is\(\[data-dream-appearance~="composer"\], \[data-dream-appearance~="composer-color"\]\)\s+:is\(\[data-codex-composer-root\]\[data-composer-placement="home"\] \[data-composer-home-utility-bar-position="above"\],/,
     "Composer appearance rule for home utility bar must out-specify the base home utility bar rule",
   );
+  assert.ok(!css.includes(':has([data-ds-part="composer"]:focus-within)'),
+    "Production CSS must not register a raw :has(:focus-within) rule on [role=main] (#527)");
+  assert.ok(css.includes('[data-dream-appearance~="composerFocused"][data-dream-composer-focused="true"]'),
+    "Legacy home utility bar focused rule must use the O(1) data-dream-composer-focused root attribute (#527)");
+
+  // Conditional appearance stylesheet projection & O(1) composer focus tracking (#527)
+  const projectedDefault = makeFixture();
+  let defaultReplaceSyncCalls = 0;
+  const OrigMockSheet = projectedDefault.context.CSSStyleSheet;
+  projectedDefault.context.CSSStyleSheet = class extends OrigMockSheet {
+    replaceSync(text) { defaultReplaceSyncCalls += 1; super.replaceSync(text); }
+  };
+  vm.runInNewContext(projectedDefault.payloadFor({}, css), projectedDefault.context);
+  assert.equal(defaultReplaceSyncCalls, 1,
+    "Cold startup must parse the projected stylesheet once instead of parsing interactive CSS first (#527)");
+  const defaultSheetText = projectedDefault.document.adoptedStyleSheets[0].text;
+  assert.ok(!defaultSheetText.includes(":has("),
+    "Default theme stylesheet without appearance overrides must contain zero raw :has() selectors (#527)");
+  assert.ok(!defaultSheetText.includes("data-dream-appearance"),
+    "Default theme stylesheet must omit inactive [data-dream-appearance] blocks (#527)");
+  assert.ok(!defaultSheetText.includes(":focus-within"),
+    "Default theme stylesheet must omit idle :focus-within appearance rules (#527)");
+
+  const projectedStatic = makeFixture();
+  vm.runInNewContext(projectedStatic.payloadFor({ userSurfaceTransparency: { sidebar: 40 } }, css), projectedStatic.context);
+  const staticSheetText = projectedStatic.document.adoptedStyleSheets[0].text;
+  assert.ok(staticSheetText.includes('[data-dream-appearance~="sidebar"]'),
+    "Static appearance overrides must mount the base appearance block");
+  assert.ok(!staticSheetText.includes(":focus-within"),
+    "Static-only appearance overrides must still omit interactive :focus-within/:hover blocks (#527)");
+  assert.ok(!staticSheetText.includes(':has([data-ds-part="home"])'),
+    "Cached structural :has([data-ds-part=\"home\"]) must not remain raw in appearance CSS (#527)");
+
+  const projectedInteractive = makeFixture();
+  const docFocusListeners = new Map();
+  const winFocusListeners = new Map();
+  let docFocused = true;
+  projectedInteractive.document.hasFocus = () => docFocused;
+  projectedInteractive.document.addEventListener = (type, fn) => docFocusListeners.set(type, fn);
+  projectedInteractive.document.removeEventListener = (type, fn) => {
+    if (docFocusListeners.get(type) === fn) docFocusListeners.delete(type);
+  };
+  projectedInteractive.window.addEventListener = (type, fn) => winFocusListeners.set(type, fn);
+  projectedInteractive.window.removeEventListener = (type, fn) => {
+    if (winFocusListeners.get(type) === fn) winFocusListeners.delete(type);
+  };
+  const composerChild = {
+    closest: (s) => (s === '[data-ds-part="composer"]' ? projectedInteractive.partFixtures.composer : null),
+  };
+  projectedInteractive.document.activeElement = null;
+  vm.runInNewContext(projectedInteractive.payloadFor({
+    userSurfaceTransparency: { composerFocused: 0 },
+  }, css), projectedInteractive.context);
+  const interactiveSheetText = projectedInteractive.document.adoptedStyleSheets[0].text;
+  assert.ok(interactiveSheetText.includes('[data-dream-appearance~="composerFocused"]'),
+    "Explicit focused overrides must mount interactive appearance rules");
+  assert.equal(projectedInteractive.attrs.has("data-dream-composer-focused"), false);
+  projectedInteractive.document.activeElement = composerChild;
+  docFocusListeners.get("focusin")({ target: composerChild });
+  assert.equal(projectedInteractive.attrs.get("data-dream-composer-focused"), "true",
+    "focusin inside composer must set data-dream-composer-focused");
+  // Window blur retains activeElement in Chromium; subsequent root/parts refreshes must NOT restore stale focus marker
+  docFocused = false;
+  winFocusListeners.get("blur")();
+  assert.equal(projectedInteractive.attrs.has("data-dream-composer-focused"), false,
+    "window blur must clear data-dream-composer-focused");
+  projectedInteractive.window.__CODEX_DREAM_SKIN_STATE__.ensure({ root: true, parts: true });
+  assert.equal(projectedInteractive.attrs.has("data-dream-composer-focused"), false,
+    "Root and parts refresh while window is unfocused must not restore stale composer focus marker");
+  docFocused = true;
+  winFocusListeners.get("focus")();
+  assert.equal(projectedInteractive.attrs.get("data-dream-composer-focused"), "true",
+    "window focus must restore data-dream-composer-focused when activeElement is inside composer");
+  docFocusListeners.get("focusout")({ relatedTarget: null });
+  assert.equal(projectedInteractive.attrs.has("data-dream-composer-focused"), false,
+    "focusout leaving composer must clear data-dream-composer-focused");
+  docFocusListeners.get("focusin")({ target: composerChild });
+  projectedInteractive.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
+  assert.equal(projectedInteractive.attrs.has("data-dream-composer-focused"), false,
+    "cleanup must clear data-dream-composer-focused");
+  assert.equal(docFocusListeners.has("focusin") || docFocusListeners.has("focusout"), false,
+    "cleanup must detach document focusin/focusout listeners");
+  assert.equal(winFocusListeners.has("blur") || winFocusListeners.has("focus"), false,
+    "cleanup must detach window blur/focus listeners");
+
+  // Native appearance editor preview dynamically mounts & unmounts appearance blocks without losing optimization
+  const projectedEditor = makeFixture();
+  vm.runInNewContext(projectedEditor.payloadFor({}, css), projectedEditor.context);
+  assert.ok(!projectedEditor.document.adoptedStyleSheets[0].text.includes("data-dream-appearance"));
+  const peState = projectedEditor.window.__CODEX_DREAM_SKIN_STATE__;
+  assert.equal(peState.openAppearanceEditor({
+    token: "proj_tok", themeID: "fixture", revision: "payload-rev",
+    language: "en", controlMode: "native", entry: {},
+  }), true);
+  assert.equal(peState.appearanceEditor.preview({ surfaceTransparency: { composerFocused: 0 } }), true);
+  assert.ok(projectedEditor.document.adoptedStyleSheets[0].text.includes('[data-dream-appearance~="composerFocused"]'),
+    "Live appearance editor preview must mount interactive appearance CSS immediately");
+  peState.appearanceEditor.close();
+  assert.ok(!projectedEditor.document.adoptedStyleSheets[0].text.includes("data-dream-appearance"),
+    "Cancelling appearance editor preview must re-omit inactive appearance CSS");
 
   const localBackgrounds = makeFixture();
   const communityCss = `@layer dreamskin-community {
