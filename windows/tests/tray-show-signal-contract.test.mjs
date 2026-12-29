@@ -17,10 +17,11 @@ test("Windows tray wakes ThemeManager via kernel EventWaitHandle without 400ms t
   assert.match(traySource, /\$showHost\.add_ShowRequested\(/);
   assert.match(traySource, /\$showHost\.Attach\(\$showEvent\)/);
   assert.match(traySource, /if \(\$null -ne \$showHost\) \{ \$showHost\.Dispose\(\) \}/);
-  // On PowerShell 7 (Core), only pass WinForms desktop assemblies so we do not shadow
-  // PowerShell's compile-time ref pack with runtime System.Threading/mscorlib forwarders.
+  // On PowerShell 7 (Core), pass WinForms + ComponentModel.Primitives so Control's base type
+  // resolves without shadowing $PSHOME/ref with runtime System.Threading/mscorlib forwarders.
   assert.match(traySource, /\$PSVersionTable\.PSEdition -eq 'Core'/);
   assert.ok(traySource.includes("'System.Windows.Forms.Primitives'"));
+  assert.ok(traySource.includes("'System.ComponentModel.Primitives'"));
   assert.doesNotMatch(traySource, /'System\.Threading'|'mscorlib'|System\.Threading\.EventWaitHandle\]\.Assembly/);
   // Keep C# 5.0 compatibility for Windows PowerShell 5.1 csc.exe (no null-conditional ?. or nameof).
   const csharpBlock = traySource.match(/Add-Type[\s\S]*?-TypeDefinition @'\r?\n([\s\S]*?)\r?\n'@/);
