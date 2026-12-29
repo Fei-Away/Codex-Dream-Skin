@@ -62,7 +62,6 @@
   if (hasCommunityCss) {
     cssText = baseCssText + adaptCommunityCss(cssText.slice(communityOffset));
   }
-  const originalCssText = cssText;
   // Cache structural :has() predicates as element markers. Chromium otherwise
   // re-evaluates these stylesheet conditions during every native hover update.
   const liveAppearancePredicates = new Set([
@@ -71,9 +70,16 @@
   ]);
   const CSS_PREDICATES = __DREAM_SKIN_CSS_PREDICATES_JSON__
     .filter((item) => cssText.includes(item.selector) && !liveAppearancePredicates.has(item.selector));
-  for (const { selector, replacement } of CSS_PREDICATES) {
-    cssText = cssText.replaceAll(selector, replacement);
-  }
+  const applyPredicateOptimizations = (source) => {
+    let optimized = source;
+    for (const { selector, replacement } of CSS_PREDICATES) {
+      optimized = optimized.replaceAll(selector, replacement);
+    }
+    return optimized;
+  };
+  cssText = applyPredicateOptimizations(cssText);
+  const optimizedBaseCssText = applyPredicateOptimizations(baseCssText);
+  const optimizedOriginalCssText = cssText;
   const ART = THEME.art && typeof THEME.art === "object" ? THEME.art : {};
   const ART_METADATA = THEME.artMetadata && typeof THEME.artMetadata === "object"
     ? THEME.artMetadata : null;
@@ -404,15 +410,17 @@
     const enabled = [];
     for (const key of ["sidebar", "message", "composer", "messageFocused", "composerFocused"]) {
       const ordinary = key.replace("Focused", "");
+      const isFocusedKey = ordinary !== key;
       const configured = followTheme ? null : overrideNumber(surfaces[key]) ?? overrideNumber(surfaces[ordinary]);
       const alpha = !transparencyEnabled ? 1 : configured === null ? null : (100 - configured) / 100;
       surfaceAlphas[key] = alpha;
+      const focusedDiffers = !isFocusedKey || surfaceAlphas[ordinary] === null || alpha !== surfaceAlphas[ordinary];
       if (key === "message" && alpha === 0) enabled.push("message-clear");
-      if (key === "messageFocused" && alpha === 0) enabled.push("message-focused-clear");
+      if (key === "messageFocused" && alpha === 0 && focusedDiffers) enabled.push("message-focused-clear");
       const variable = `--ds-${key.replace("Focused", "-focused")}-alpha`;
       if (alpha !== null) {
         setStyleProperty(root, variable, String(alpha));
-        enabled.push(key);
+        if (focusedDiffers) enabled.push(key);
       } else root.style.removeProperty(variable);
     }
     for (const surface of ["composer", "menu"]) {
@@ -826,15 +834,64 @@
 
   // Codex 26.930 retains previous routes in the DOM. Their anchors must not
   // select the active scope or receive public theme-part markers.
+  let activeQueryCache = null;
+  let activeInactiveCache = null;
+  const isInactivePageNode = (node) => {
+    if (!node) return false;
+    if (!activeInactiveCache) {
+      return Boolean(node.closest?.('[data-app-shell-active-page="false"]'));
+    }
+    const visited = [];
+    let current = node;
+    let inactive = false;
+    while (current) {
+      if (activeInactiveCache.has(current)) {
+        inactive = activeInactiveCache.get(current);
+        break;
+      }
+      visited.push(current);
+      if (current.getAttribute?.("data-app-shell-active-page") === "false"
+        || current.matches?.('[data-app-shell-active-page="false"]')) {
+        inactive = true;
+        break;
+      }
+      current = current.parentElement;
+    }
+    for (let index = 0; index < visited.length; index += 1) {
+      activeInactiveCache.set(visited[index], inactive);
+    }
+    return inactive;
+  };
   const queryAll = (selector) => {
     if (!selector) return [];
+    if (activeQueryCache?.has(selector)) return activeQueryCache.get(selector);
+    let result;
     try {
-      return [...document.querySelectorAll(selector)]
-        .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
-    } catch { return []; }
+      const matched = document.querySelectorAll(selector);
+      result = [];
+      for (let index = 0; index < matched.length; index += 1) {
+        const node = matched[index];
+        if (!isInactivePageNode(node)) result.push(node);
+      }
+    } catch {
+      result = [];
+    }
+    activeQueryCache?.set(selector, result);
+    return result;
   };
-  const selectorHit = (key) => queryAll(selectorByKey.get(key)?.selector).length > 0;
-  const stableTestidHit = (testid) => queryAll(stableTestidSelector(testid)).length > 0;
+  const hasActiveMatch = (selector) => {
+    if (!selector) return false;
+    if (activeQueryCache?.has(selector)) return activeQueryCache.get(selector).length > 0;
+    try {
+      const matched = document.querySelectorAll(selector);
+      for (let index = 0; index < matched.length; index += 1) {
+        if (!isInactivePageNode(matched[index])) return true;
+      }
+    } catch {}
+    return false;
+  };
+  const selectorHit = (key) => hasActiveMatch(selectorByKey.get(key)?.selector);
+  const stableTestidHit = (testid) => hasActiveMatch(stableTestidSelector(testid));
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
@@ -994,49 +1051,186 @@
       'header button, aside button, main button, [role="menu"] button, [role="dialog"] button, [data-radix-popper-content-wrapper] button',
     ));
 
+    let structuralPartChanged = false;
     for (const node of partNodes) {
       if (!desired.has(node)) {
+        const previousPart = node.getAttribute?.(PART_ATTR);
+        if (previousPart === "main" || previousPart === "home") structuralPartChanged = true;
         node.removeAttribute?.(PART_ATTR);
         metrics.partWrites += 1;
       }
     }
     partNodes.clear();
     for (const [node, part] of desired) {
-      if (node.getAttribute?.(PART_ATTR) !== part) {
+      const previousPart = node.getAttribute?.(PART_ATTR);
+      if (previousPart !== part) {
+        if (previousPart === "main" || previousPart === "home" || part === "main" || part === "home") {
+          structuralPartChanged = true;
+        }
         node.setAttribute(PART_ATTR, part);
         metrics.partWrites += 1;
       }
       partNodes.add(node);
     }
     refreshComposerBorders(composerNodes);
+    return structuralPartChanged;
   };
 
-  const predicateNodes = CSS_PREDICATES.map(() => new Set());
+  const EDITOR_ROOT_SELECTOR = '[contenteditable="true"], .ProseMirror';
+  const isSimpleCompoundSelector = (selector) => {
+    let quote = null;
+    let comment = false;
+    let bracketDepth = 0;
+    let parenDepth = 0;
+    let prevSignificant = "";
+    let sawWhitespace = false;
+    const isWs = (ch) => ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
+    for (let index = 0; index < selector.length; index += 1) {
+      const ch = selector[index];
+      if (comment) {
+        if (selector.startsWith("*/", index)) { comment = false; index += 1; sawWhitespace = true; }
+        continue;
+      }
+      if (ch === "\\") {
+        if (sawWhitespace && bracketDepth === 0 && prevSignificant !== "" && prevSignificant !== "(" && prevSignificant !== ",") {
+          return false;
+        }
+        sawWhitespace = false;
+        prevSignificant = "\\";
+        index += 1;
+        continue;
+      }
+      if (quote) { if (ch === quote) quote = null; continue; }
+      if (selector.startsWith("/*", index)) { comment = true; index += 1; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (bracketDepth > 0) {
+        if (ch === "]") { bracketDepth -= 1; prevSignificant = "]"; }
+        continue;
+      }
+      if (isWs(ch)) {
+        sawWhitespace = true;
+        continue;
+      }
+      if (ch === "[") {
+        if (sawWhitespace && prevSignificant !== "" && prevSignificant !== "(" && prevSignificant !== ",") return false;
+        sawWhitespace = false;
+        bracketDepth += 1;
+        continue;
+      }
+      if (ch === "(") {
+        sawWhitespace = false;
+        parenDepth += 1;
+        prevSignificant = "(";
+        continue;
+      }
+      if (ch === ")") {
+        sawWhitespace = false;
+        parenDepth = Math.max(0, parenDepth - 1);
+        prevSignificant = ")";
+        continue;
+      }
+      if (ch === ">" || ch === "+" || ch === "~") return false;
+      if (ch === ",") {
+        if (parenDepth === 0) return false;
+        sawWhitespace = false;
+        prevSignificant = ",";
+        continue;
+      }
+      if (sawWhitespace && prevSignificant !== "" && prevSignificant !== "(" && prevSignificant !== ",") {
+        return false;
+      }
+      if (ch === ":" && /^:scope(?![\w-])/i.test(selector.slice(index))) return false;
+      sawWhitespace = false;
+      prevSignificant = ch;
+    }
+    return !quote && !comment && bracketDepth === 0 && parenDepth === 0;
+  };
+  // Narrowly host-scoped predicates avoid O(DOM) scans and thousands of
+  // redundant markers while preserving exact :has() semantics (#415, #527).
+  const SCOPED_PREDICATES = new Map([
+    [":has(*)", {
+      hosts: "[data-app-shell-main-content-top-fade]",
+      test: (node) => ("firstElementChild" in node
+        ? node.firstElementChild !== null
+        : Boolean(node.matches?.(":has(*)"))),
+    }],
+    [":has(table)", {
+      hosts: '[role="dialog"] [data-testid="image-preview-dismiss-area"] > *',
+      test: (node) => (typeof node.querySelector === "function"
+        ? node.querySelector("table") !== null
+        : Boolean(node.matches?.(":has(table)"))),
+    }],
+  ]);
+  const PREDICATE_META = CSS_PREDICATES.map((predicate) => {
+    const branches = predicate.branches.map((branch) => {
+      const simple = isSimpleCompoundSelector(branch.selector);
+      return {
+        ...branch,
+        directChildOnly: branch.relation === "child" && simple,
+        directProof: simple && (branch.relation === "child" || branch.relation === "descendant"),
+      };
+    });
+    return {
+      ...predicate,
+      scoped: SCOPED_PREDICATES.get(predicate.selector) ?? null,
+      branches,
+      allDirectProof: branches.length > 0 && branches.every((branch) => branch.directProof),
+    };
+  });
+  const predicateNodes = PREDICATE_META.map(() => new Set());
   const refreshPredicates = () => {
-    if (!CSS_PREDICATES.length) return;
+    if (!PREDICATE_META.length) return;
     const startedAt = now();
     metrics.predicatePasses += 1;
-    CSS_PREDICATES.forEach(({ selector, attribute, branches }, index) => {
-      // Find the rare landmarks first. Running an unanchored :has() query over
-      // every element repeats subtree searches, even when the landmark is absent.
-      const candidates = new Set();
-      for (const branch of branches) {
-        for (const leaf of document.querySelectorAll(branch.selector)) {
-          if (branch.relation === "sibling" || branch.relation === "adjacent") {
-            for (let ancestor = leaf; ancestor; ancestor = ancestor.parentElement) {
-              for (let sibling = ancestor.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
-                candidates.add(sibling);
+    const canSkipNativeMatches = typeof Element === "function";
+    PREDICATE_META.forEach(({ selector, attribute, branches, scoped, allDirectProof }, index) => {
+      const desired = new Set();
+      if (scoped) {
+        let hostNodes = [];
+        try { hostNodes = document.querySelectorAll(scoped.hosts); } catch {}
+        for (let i = 0; i < hostNodes.length; i += 1) {
+          const node = hostNodes[i];
+          if (!node.closest?.(EDITOR_ROOT_SELECTOR) && scoped.test(node)) desired.add(node);
+        }
+      } else {
+        // Find the rare landmarks first. Running an unanchored :has() query over
+        // every element repeats subtree searches, even when the landmark is absent.
+        const candidates = new Set();
+        const walkedAncestors = new Set();
+        for (const branch of branches) {
+          let leaves = [];
+          try { leaves = document.querySelectorAll(branch.selector); } catch {}
+          for (let i = 0; i < leaves.length; i += 1) {
+            const leaf = leaves[i];
+            if (branch.relation === "sibling" || branch.relation === "adjacent") {
+              for (let ancestor = leaf; ancestor; ancestor = ancestor.parentElement) {
+                for (let sibling = ancestor.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+                  candidates.add(sibling);
+                }
+              }
+            } else if (branch.directChildOnly) {
+              if (leaf.parentElement) candidates.add(leaf.parentElement);
+            } else {
+              for (let ancestor = leaf.parentElement; ancestor; ancestor = ancestor.parentElement) {
+                if (walkedAncestors.has(ancestor)) break;
+                walkedAncestors.add(ancestor);
+                candidates.add(ancestor);
               }
             }
-          } else {
-            for (let ancestor = leaf.parentElement; ancestor; ancestor = ancestor.parentElement) candidates.add(ancestor);
+          }
+        }
+        // Native editor contents never own these structural skin surfaces.
+        // Their mutation observer normalizes unexpected attribute writes.
+        // For simple descendant/child branches in real DOM, walking up from a
+        // matched leaf already proves :has(...) without re-scanning subtrees.
+        for (const node of candidates) {
+          if (node.closest?.(EDITOR_ROOT_SELECTOR)) continue;
+          if ((allDirectProof && canSkipNativeMatches && node instanceof Element)
+            || node.matches?.(selector)) {
+            desired.add(node);
           }
         }
       }
-      // Native editor contents never own these structural skin surfaces.
-      // Their mutation observer normalizes unexpected attribute writes.
-      const desired = new Set([...candidates].filter((node) =>
-        !node.closest?.('[contenteditable="true"], .ProseMirror') && node.matches(selector)));
       const previous = predicateNodes[index];
       for (const node of previous) {
         if (!desired.has(node)) {
@@ -1114,18 +1308,31 @@
     return scope;
   };
 
-  const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
+  const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false, predicates: predicatePass = partPass } = {}) => {
     activeAppearanceEditor?.check();
     if (window[DISABLED_KEY]) return;
     const root = document.documentElement;
     if (!root) return;
     metrics.ensureCalls += 1;
-    if (rootPass) applyRootState(root);
-    if (partPass) {
-      refreshParts();
-      refreshPredicates();
+    const ownsBatch = !activeQueryCache;
+    if (ownsBatch) {
+      activeQueryCache = new Map();
+      activeInactiveCache = new Map();
     }
-    if (scopePass) refreshScope();
+    try {
+      if (rootPass) applyRootState(root);
+      if (partPass) {
+        const mainOrHomeChanged = refreshParts();
+        if (mainOrHomeChanged) predicatePass = true;
+      }
+      if (predicatePass) refreshPredicates();
+      if (scopePass) refreshScope();
+    } finally {
+      if (ownsBatch) {
+        activeQueryCache = null;
+        activeInactiveCache = null;
+      }
+    }
   };
 
   const cleanup = () => {
@@ -1175,40 +1382,299 @@
     return true;
   };
 
-  const scheduler = { timeout: null, root: false, scope: false, parts: false };
+  const scheduler = { timeout: null, dueAt: 0, root: false, scope: false, parts: false, predicates: false };
   const flushScheduledEnsure = () => {
     if (scheduler.timeout) clearTimeout(scheduler.timeout);
     scheduler.timeout = null;
-    const pending = { root: scheduler.root, scope: scheduler.scope, parts: scheduler.parts };
+    scheduler.dueAt = 0;
+    const pending = {
+      root: scheduler.root,
+      scope: scheduler.scope,
+      parts: scheduler.parts,
+      predicates: scheduler.predicates,
+    };
     scheduler.root = false;
     scheduler.scope = false;
     scheduler.parts = false;
+    scheduler.predicates = false;
     ensure(pending);
   };
-  const scheduleEnsure = ({ root = false, scope = false, parts = false } = {}, delay = 64) => {
+  const scheduleEnsure = ({ root = false, scope = false, parts = false, predicates = parts } = {}, delay = 64) => {
     scheduler.root ||= root;
     scheduler.scope ||= scope;
     scheduler.parts ||= parts;
-    if (scheduler.timeout) return;
+    scheduler.predicates ||= predicates;
+    const nextDueAt = now() + delay;
+    if (scheduler.timeout) {
+      if (nextDueAt >= scheduler.dueAt) return;
+      clearTimeout(scheduler.timeout);
+    }
+    scheduler.dueAt = nextDueAt;
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
   if (typeof MutationObserver === "function") {
     rootObserver = new MutationObserver(() => scheduleEnsure({ root: true }));
     // SPA route changes are observable as DOM mutations even when Chromium's
-    // Navigation API emits no event. Keep verification scope and public parts
-    // derived from the same post-mutation tree.
-    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    // Navigation API emits no event. Ignore comment/text/editor noise and
+    // classify structural element/attribute mutations into dirty flags (#527).
+    const SELF_UI_SELECTOR = [
+      "[data-dream-appearance-editor]", "[data-dream-native-picker]",
+      "[data-dream-native-picker-pill]", "#codex-dream-skin-style", "#chatgpt-dream-skin-operation",
+    ].join(", ");
+    const SCOPE_ELEMENT_SELECTOR = [
+      "main", '[role="main"]', '[role="menu"]', '[role="dialog"]',
+      "[data-radix-popper-content-wrapper]", "aside.app-shell-left-panel", "aside",
+      "nav[aria-label]", "header", '[data-testid="home-icon"]', '[data-testid="theme-preview"]',
+      '[data-settings-panel-slug="general-settings"]', 'input[name="appearance-theme"]',
+      "[data-rail-home-surface]", "[data-app-shell-active-page]", '[data-feature="game-source"]',
+      ".group\\/home-suggestions", ".thread-scroll-container", ".composer-surface-chrome",
+      '[class*="_ComposerLayoutRoot_"]', "[data-composer-surface-variant][data-composer-radius-variant]",
+      "textarea", '[contenteditable="true"]', '[role="textbox"]',
+    ].join(", ");
+    const PREDICATE_ELEMENT_SELECTOR = [
+      "main", '[role="main"]', '[data-testid="home-icon"]', ".home-banners",
+      '[class*="_homeUtilityBar_"]', '[class*="_ComposerHomeUtilityBar_"]',
+      'input[type="text"]', "[data-codex-composer-root]",
+      "[data-app-shell-main-content-top-fade]", ".horizontal-scroll-fade-mask",
+      ".group\\/project-selector", "[data-mention-list-scroll-area]",
+      "[data-anchor-positioning]", '[data-testid="image-preview-dismiss-area"]',
+      '[role="dialog"]', ".codex-dialog-overlay",
+      "[data-app-shell-active-page]", "[data-rail-home-surface]",
+    ].join(", ");
+    const PART_ONLY_ELEMENT_SELECTOR = [
+      'nav[data-app-navigation-rail="true"]', '[role="listitem"]',
+      "[data-message-author-role]", "[data-local-conversation-user-anchor]",
+      "[data-local-conversation-final-assistant]", "[data-user-message-bubble]",
+      "[data-composer-attachment-pill]", '[data-markdown-copy="code-block"]', "pre",
+      "[data-local-conversation-item-target-ids]", '[data-testid*="tool-call"]',
+      '[data-testid*="tool-result"]', "[data-composer-utility-bar-scroll-area]",
+      "[data-composer-footer-responsive]", '[class*="_ComposerLayoutFooter_"]',
+      '[class*="_footer_"]', '[class*="_homeUtilityBar_"]', '[class*="_ComposerHomeUtilityBar_"]',
+      ".group\\/project-selector", '[data-feature="game-source"]',
+      "[data-radix-menu-content]", '[role="listbox"]',
+      '[data-radix-popper-content-wrapper] > [data-state="open"]',
+      '[data-composer-overlay-floating-ui="true"]', "button", `[${PART_ATTR}]`,
+    ].join(", ");
+    const EDITOR_ESCAPE_SELECTOR = [
+      '[role="menu"]', '[role="dialog"]', "[data-radix-popper-content-wrapper]",
+      '[data-radix-popper-content-wrapper] > [data-state="open"]',
+      "[data-radix-menu-content]", '[data-composer-overlay-floating-ui="true"]',
+      "[data-mention-list-scroll-area]", "[data-anchor-positioning]", `[${PART_ATTR}]`,
+    ].join(", ");
+    const USER_BUBBLE_SELECTOR = '[class*="max-w-"][class*="rounded-2xl"][class*="text-start"], [data-user-message-bubble], [data-composer-attachment-pill]';
+    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector|codex-dialog-overlay/;
+    const partClass = /app-shell-left-panel|app-header-tint|_Header_|group\/home-suggestions|thread-scroll-container|composer-surface-chrome|_ComposerLayoutRoot_|_ComposerLayoutFooter_|_footer_|ProseMirror/;
+    const structuralClass = new RegExp(`${predicateClass.source}|${partClass.source}`);
+    const fallbackComposerClass = /composer|prompt/i;
+    const userBubbleClass = /max-w-|rounded-2xl|text-start/;
+    const structuralRoles = new Set(["main", "menu", "dialog", "listbox", "listitem", "textbox"]);
+    const predicateRoles = new Set(["main", "dialog"]);
+    const structuralTestid = /^(?:home-icon|theme-preview|app-shell-header-context-menu-surface|image-preview-dismiss-area)$|tool-call|tool-result|composer|prompt/i;
+    const elementMatchesOrContains = (element, selector) => {
+      if (element.matches?.(selector)) return true;
+      if ("firstElementChild" in element && element.firstElementChild === null) return false;
+      return Boolean(element.querySelector?.(selector));
+    };
+    const tokensMatching = (value, pattern) => String(value || "").split(/\s+/)
+      .filter((token) => pattern.test(token)).sort().join(" ");
     partObserver = new MutationObserver((records) => {
-      const changed = records.some((record) => {
-        if (record.type !== "attributes") return true;
-        const current = record.target.getAttribute(record.attributeName);
-        if (record.oldValue === current) return false;
-        if (record.attributeName !== "class") return true;
-        const structuralClasses = (value) => String(value || "").split(/\s+/)
-          .filter((token) => predicateClass.test(token)).sort().join(" ");
-        return structuralClasses(record.oldValue) !== structuralClasses(current);
-      });
-      if (changed) scheduleEnsure({ scope: true, parts: true }, 80);
+      let needParts = false;
+      let needPredicates = false;
+      let needScope = false;
+      let hasExactComposer = null;
+      for (let r = 0; r < records.length; r += 1) {
+        const record = records[r];
+        const target = record.target;
+        if (target?.closest?.(SELF_UI_SELECTOR)) continue;
+        const editorRoot = target?.closest?.(EDITOR_ROOT_SELECTOR);
+        if (editorRoot) {
+          if (record.type === "attributes") {
+            const attr = record.attributeName;
+            const isPopperState = attr === "data-state"
+              && Boolean(target?.parentElement?.hasAttribute?.("data-radix-popper-content-wrapper"));
+            const isEscapeAttr = isPopperState || attr === "role"
+              || attr === "data-anchor-positioning" || attr === "data-composer-overlay-floating-ui"
+              || partNodes.has(target);
+            if (target !== editorRoot && !isEscapeAttr) continue;
+          } else if (record.addedNodes != null || record.removedNodes != null) {
+            let escaped = false;
+            const insidePopperWrapper = Boolean(target?.hasAttribute?.("data-radix-popper-content-wrapper"));
+            for (const list of [record.addedNodes, record.removedNodes]) {
+              if (!list) continue;
+              for (let index = 0; index < list.length; index += 1) {
+                const node = list[index];
+                if (!node || node.nodeType !== 1) continue;
+                if (partNodes.has(node)
+                  || (insidePopperWrapper && node.getAttribute?.("data-state") === "open")
+                  || elementMatchesOrContains(node, EDITOR_ESCAPE_SELECTOR)) {
+                  escaped = true;
+                  break;
+                }
+              }
+              if (escaped) break;
+            }
+            if (!escaped) continue;
+          }
+        }
+        if (record.type === "attributes") {
+          const attr = record.attributeName;
+          const current = target?.getAttribute?.(attr) ?? null;
+          if (record.oldValue === current) continue;
+          if (attr === "class") {
+            const oldText = String(record.oldValue || "");
+            const curText = String(current || "");
+            if (structuralClass.test(oldText) || structuralClass.test(curText)) {
+              if (tokensMatching(oldText, predicateClass) !== tokensMatching(curText, predicateClass)) {
+                needParts = true;
+                needPredicates = true;
+                needScope = true;
+              } else if (tokensMatching(oldText, partClass) !== tokensMatching(curText, partClass)) {
+                needParts = true;
+                needScope = true;
+              }
+            }
+            if (!needParts && (fallbackComposerClass.test(oldText) || fallbackComposerClass.test(curText))
+              && tokensMatching(oldText, fallbackComposerClass) !== tokensMatching(curText, fallbackComposerClass)) {
+              if (hasExactComposer === null) {
+                hasExactComposer = hasActiveMatch(selectorByKey.get("composer-chrome")?.selector);
+              }
+              if (!hasExactComposer) needParts = true;
+            }
+            if (!needParts && (userBubbleClass.test(oldText) || userBubbleClass.test(curText))
+              && target?.closest?.("[data-local-conversation-user-anchor]")) {
+              if (tokensMatching(oldText, userBubbleClass) !== tokensMatching(curText, userBubbleClass)) {
+                needParts = true;
+              }
+            }
+            continue;
+          }
+          if (attr === "role") {
+            if (record.oldValue !== undefined
+              && !structuralRoles.has(record.oldValue) && !structuralRoles.has(current)) continue;
+            needParts = true;
+            needScope = true;
+            if (record.oldValue === undefined
+              || predicateRoles.has(record.oldValue) || predicateRoles.has(current)) {
+              needPredicates = true;
+            }
+            continue;
+          }
+          if (attr === "type") {
+            const oldType = String(record.oldValue || "").toLowerCase();
+            const curType = String(current || "").toLowerCase();
+            if (record.oldValue !== undefined
+              && (target?.tagName !== "INPUT" || (oldType !== "text" && curType !== "text"))) continue;
+            needPredicates = true;
+            continue;
+          }
+          if (attr === "data-testid") {
+            if (record.oldValue !== undefined
+              && !structuralTestid.test(String(record.oldValue || ""))
+              && !structuralTestid.test(String(current || ""))) continue;
+            needParts = true;
+            needPredicates = true;
+            needScope = true;
+            continue;
+          }
+          if (attr === "data-state") {
+            if (target?.parentElement?.hasAttribute?.("data-radix-popper-content-wrapper")
+              && (record.oldValue === "open" || current === "open")) {
+              needParts = true;
+            }
+            continue;
+          }
+          if (attr === "aria-label") {
+            if (record.oldValue !== undefined && target?.tagName !== "NAV") continue;
+            needParts = true;
+            continue;
+          }
+          if (attr === "name") {
+            if (record.oldValue !== undefined
+              && (target?.tagName !== "INPUT"
+                || (record.oldValue !== "appearance-theme" && current !== "appearance-theme"))) continue;
+            needScope = true;
+            continue;
+          }
+          if (attr === "aria-modal" || attr === "contenteditable") {
+            if (record.oldValue !== undefined
+              && record.oldValue !== "true" && current !== "true") continue;
+            needParts = true;
+            needScope = true;
+            continue;
+          }
+          if (attr === "data-app-shell-main-content-top-fade") {
+            needPredicates = true;
+            continue;
+          }
+          if (attr === "data-local-conversation-final-assistant"
+            || attr === "data-message-author-role"
+            || attr === "data-local-conversation-user-anchor"
+            || attr === "data-composer-footer-responsive") {
+            needParts = true;
+            continue;
+          }
+          if (attr === "data-anchor-positioning" || attr === "data-mention-list-scroll-area"
+            || attr === "data-codex-composer-root") {
+            needParts = true;
+            needPredicates = true;
+            continue;
+          }
+          if (attr === "data-settings-panel-slug"
+            || attr === "data-app-shell-titlebar"
+            || attr === "data-app-shell-header-edge-scroll"
+            || attr === "data-composer-surface-variant"
+            || attr === "data-composer-radius-variant"
+            || attr === "data-radix-popper-content-wrapper") {
+            needParts = true;
+            needScope = true;
+            continue;
+          }
+          needParts = true;
+          needPredicates = true;
+          needScope = true;
+          continue;
+        }
+
+        if (record.addedNodes == null && record.removedNodes == null) {
+          needParts = true;
+          needPredicates = true;
+          needScope = true;
+          break;
+        }
+
+        const isTopFadeHost = Boolean(target?.hasAttribute?.("data-app-shell-main-content-top-fade"));
+        const insidePopperWrapper = Boolean(target?.hasAttribute?.("data-radix-popper-content-wrapper"));
+        const insideUserAnchor = Boolean(target?.closest?.("[data-local-conversation-user-anchor]"));
+        const insidePreviewDialog = Boolean(target?.closest?.('[data-testid="image-preview-dismiss-area"], [role="dialog"]'));
+        for (const list of [record.addedNodes, record.removedNodes]) {
+          if (!list) continue;
+          for (let index = 0; index < list.length; index += 1) {
+            const node = list[index];
+            if (!node || node.nodeType !== 1) continue;
+            if (isTopFadeHost) needPredicates = true;
+            if (!needScope && elementMatchesOrContains(node, SCOPE_ELEMENT_SELECTOR)) {
+              needScope = true;
+              needParts = true;
+            }
+            if (!needPredicates && (elementMatchesOrContains(node, PREDICATE_ELEMENT_SELECTOR)
+              || (insidePreviewDialog && (node.tagName === "TABLE" || elementMatchesOrContains(node, "table"))))) {
+              needPredicates = true;
+            }
+            if (!needParts && (partNodes.has(node)
+              || (insidePopperWrapper && node.getAttribute?.("data-state") === "open")
+              || elementMatchesOrContains(node, PART_ONLY_ELEMENT_SELECTOR)
+              || (insideUserAnchor && elementMatchesOrContains(node, USER_BUBBLE_SELECTOR)))) {
+              needParts = true;
+            }
+            if (needParts && needPredicates && needScope) break;
+          }
+          if (needParts && needPredicates && needScope) break;
+        }
+        if (needParts && needPredicates && needScope) break;
+      }
+      if (needParts || needPredicates || needScope) {
+        scheduleEnsure({ scope: needScope, parts: needParts, predicates: needPredicates }, 80);
+      }
     });
   }
 
@@ -1268,7 +1734,7 @@
     if (config.controlMode === "native") {
       activeAppearanceEditor?.close();
       const baseline = appearanceEntry;
-      const baselineCss = originalCssText;
+      const baselineCss = optimizedOriginalCssText;
       const token = config.token;
       const zh = config.language === "zh";
       const PART_LABELS = {
@@ -1555,8 +2021,8 @@
         previewCss(runtimeSource) {
           if (!check() || typeof runtimeSource !== "string") return false;
           const nextCss = runtimeSource.length > 0
-            ? `${baseCssText}\n${adaptCommunityCss(runtimeSource)}\n`
-            : baseCssText;
+            ? `${optimizedBaseCssText}\n${applyPredicateOptimizations(adaptCommunityCss(runtimeSource))}\n`
+            : optimizedBaseCssText;
           updateStyleText(nextCss);
           refreshParts();
           return true;
@@ -2994,8 +3460,8 @@
     detectShellAppearance,
   };
   const firstEnsureStartedAt = now();
-  ensure({ root: true, parts: true });
-  const initialScope = refreshScope();
+  ensure({ root: true, parts: true, scope: true });
+  const initialScope = window[STATE_KEY].scope;
   metrics.firstEnsureMs = Number((now() - firstEnsureStartedAt).toFixed(3));
 
   const observeAttributes = (node) => {
@@ -3013,7 +3479,14 @@
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
         "data-app-shell-active-page", "data-rail-home-surface", "data-codex-composer-root", "type",
-        "data-mention-list-scroll-area",
+        "data-mention-list-scroll-area", "data-anchor-positioning",
+        "data-local-conversation-final-assistant", "data-state",
+        "data-app-shell-main-content-top-fade", "data-settings-panel-slug",
+        "data-app-shell-titlebar", "data-app-shell-header-edge-scroll",
+        "data-composer-surface-variant", "data-composer-radius-variant",
+        "data-composer-footer-responsive", "data-radix-popper-content-wrapper",
+        "data-message-author-role", "data-local-conversation-user-anchor",
+        "contenteditable", "aria-modal", "aria-label", "name",
       ],
     });
   };

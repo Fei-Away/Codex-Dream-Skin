@@ -1950,7 +1950,8 @@ html[data-dream-skin="active"][data-dream-appearance~="menu-alpha"]
   }
 }
 html[data-dream-skin="active"]:is([data-dream-appearance~="composer"], [data-dream-appearance~="composer-color"])
-  :is([data-composer-home-utility-bar-position="above"], __DREAM_SELECTOR_HOME_UTILITY__) {
+  :is([data-codex-composer-root][data-composer-placement="home"] [data-composer-home-utility-bar-position="above"],
+    [data-composer-home-utility-bar-position="above"], __DREAM_SELECTOR_HOME_UTILITY__) {
   background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-alpha, var(--ds-upload-panel-alpha))) !important;
 }
 html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
+import { cssPredicateManifest } from "./css-predicate-cache.mjs";
 
 function styleDeclaration() {
   const values = new Map();
@@ -1450,6 +1451,363 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(predicates.partFixtures.main.getAttribute(marker), null,
     "Cleanup must remove private markers from detached routes too");
 
+  // Issue #527 regressions: comment/text/editor/leaf DOM churn must produce
+  // zero part, predicate or route rescans, while host-scoped :has(*) and
+  // :has(table) must never stamp unrelated conversation nodes.
+  const churn = makeFixture();
+  const churnNativeQueryAll = churn.document.querySelectorAll;
+  const topFadeEmpty = {
+    nodeType: 1, tagName: "DIV", parentElement: churn.partFixtures.main, firstElementChild: null,
+    _attrs: new Map([["data-app-shell-main-content-top-fade", "true"]]),
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    hasAttribute(k) { return this._attrs.has(k); },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    matches(s) { return s === "[data-app-shell-main-content-top-fade]"; },
+    closest() { return null; },
+  };
+  const topFadeWrapped = {
+    nodeType: 1, tagName: "DIV", parentElement: churn.partFixtures.main, firstElementChild: churn.partFixtures.thread,
+    _attrs: new Map([["data-app-shell-main-content-top-fade", "true"]]),
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    hasAttribute(k) { return this._attrs.has(k); },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    matches(s) { return s === "[data-app-shell-main-content-top-fade]"; },
+    closest() { return null; },
+  };
+  const conversationTable = {
+    nodeType: 1, tagName: "TABLE", parentElement: churn.partFixtures.legacyMessage,
+    firstElementChild: null,
+    _attrs: new Map(),
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    hasAttribute(k) { return this._attrs.has(k); },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    matches(s) { return s === "table"; },
+    closest() { return null; },
+  };
+  const previewPanel = {
+    nodeType: 1, tagName: "DIV", parentElement: churn.document.body,
+    firstElementChild: null,
+    _attrs: new Map(),
+    _hasTable: false,
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    hasAttribute(k) { return this._attrs.has(k); },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    querySelector(s) { return s === "table" && this._hasTable ? {} : null; },
+    matches() { return false; },
+    closest() { return null; },
+  };
+  let starQueryCount = 0;
+  let tableQueryCount = 0;
+  churn.document.querySelectorAll = (selector) => {
+    if (selector === "*") { starQueryCount += 1; return [churn.partFixtures.main, churn.partFixtures.thread]; }
+    if (selector === "table") { tableQueryCount += 1; return [conversationTable]; }
+    if (selector === "[data-app-shell-main-content-top-fade]") return [topFadeEmpty, topFadeWrapped];
+    if (selector === '[role="dialog"] [data-testid="image-preview-dismiss-area"] > *') return [previewPanel];
+    return churnNativeQueryAll(selector);
+  };
+  const scopedCss = [
+    'html[data-dream-skin="active"] [data-app-shell-main-content-top-fade]:not(:has(*)) { display: none; }',
+    'html[data-dream-skin="active"] [role="dialog"] [data-testid="image-preview-dismiss-area"] > :has(table) { color: red; }',
+  ].join("\n");
+  vm.runInNewContext(churn.payloadFor({}, scopedCss), churn.context);
+  const churnState = churn.window.__CODEX_DREAM_SKIN_STATE__;
+  const churnObserver = churn.observers.find((observer) => observer.options?.childList);
+  const churnSheet = churn.document.adoptedStyleSheets[0].text;
+  const starAttr = churnSheet.match(/\[data-app-shell-main-content-top-fade\]:not\(:is\(:where\(\[(data-dream-has-\d+)\]\)/)[1];
+  const tableAttr = churnSheet.match(/\[data-testid="image-preview-dismiss-area"\] > :is\(:where\(\[(data-dream-has-\d+)\]\)/)[1];
+  assert.equal(starQueryCount, 0, "Scoped :has(*) must never invoke document.querySelectorAll('*')");
+  assert.equal(tableQueryCount, 0, "Scoped :has(table) must never scan conversation tables globally");
+  assert.equal(topFadeEmpty.getAttribute(starAttr), null, "Childless top-fade overlay must not receive :has(*) marker (#415)");
+  assert.equal(topFadeWrapped.getAttribute(starAttr), "true", "Route-wrapping top-fade host must receive :has(*) marker (#415)");
+  assert.equal(churn.partFixtures.main.getAttribute(starAttr), null, "Unrelated non-leaf elements must never be stamped by :has(*)");
+  assert.equal(churn.partFixtures.legacyMessage.getAttribute(tableAttr), null, "Conversation messages must never be stamped by preview :has(table)");
+  assert.equal(previewPanel.getAttribute(tableAttr), null, "Empty preview panel must not match :has(table)");
+
+  const snapChurn = () => ({
+    partPasses: churnState.metrics.partPasses,
+    predicatePasses: churnState.metrics.predicatePasses,
+    routePasses: churnState.metrics.routePasses,
+  });
+  const baselineCounts = snapChurn();
+  // 20 comment-node add/remove cycles (#527 repro) + text-node mutations
+  for (let i = 0; i < 20; i += 1) {
+    churnObserver.callback([{
+      type: "childList",
+      target: churn.document.body,
+      addedNodes: [{ nodeType: 8 }],
+      removedNodes: [{ nodeType: 8 }],
+    }, {
+      type: "childList",
+      target: churn.partFixtures.thread,
+      addedNodes: [{ nodeType: 3 }],
+      removedNodes: [],
+    }]);
+    churn.flushTimers(100);
+  }
+  assert.deepEqual(snapChurn(), baselineCounts,
+    "Comment-node and text-node childList mutations must trigger zero part/predicate/route passes (#527)");
+
+  // Editor subtree typing/decoration churn inside .ProseMirror
+  const editorNode = {
+    nodeType: 1, tagName: "DIV", parentElement: churn.partFixtures.composer,
+    closest(s) { return s === '[contenteditable="true"], .ProseMirror' ? editorNode : null; },
+  };
+  const editorParagraph = {
+    nodeType: 1, tagName: "P", parentElement: editorNode,
+    closest(s) { return s === '[contenteditable="true"], .ProseMirror' ? editorNode : null; },
+    getAttribute() { return "typing-class"; },
+  };
+  churnObserver.callback([
+    {
+      type: "childList", target: editorParagraph,
+      addedNodes: [{ nodeType: 1, tagName: "SPAN", firstElementChild: null, matches: () => false }],
+      removedNodes: [],
+    },
+    { type: "attributes", target: editorParagraph, attributeName: "class", oldValue: "idle-class" },
+  ]);
+  churn.flushTimers(100);
+  assert.deepEqual(snapChurn(), baselineCounts,
+    "ProseMirror internal childList and attribute churn must trigger zero rescans");
+
+  // Irrelevant leaf span/td elements and unrelated role/type/testid attributes
+  const inertSpan = { nodeType: 1, tagName: "SPAN", firstElementChild: null, matches: () => false, hasAttribute: () => false, closest: () => null };
+  churnObserver.callback([
+    { type: "childList", target: churn.partFixtures.legacyMessage, addedNodes: [inertSpan], removedNodes: [] },
+    { type: "attributes", target: { getAttribute: () => "status", closest: () => null }, attributeName: "role", oldValue: "note" },
+    { type: "attributes", target: { tagName: "BUTTON", getAttribute: () => "submit", closest: () => null }, attributeName: "type", oldValue: "button" },
+    { type: "attributes", target: { getAttribute: () => "unrelated-id", closest: () => null }, attributeName: "data-testid", oldValue: null },
+  ]);
+  churn.flushTimers(100);
+  assert.deepEqual(snapChurn(), baselineCounts,
+    "Non-structural leaf elements and unrelated attribute changes must trigger zero rescans");
+
+  // Opening a [role="menu"] updates parts and scope without running refreshPredicates
+  const dynamicMenu = {
+    nodeType: 1, tagName: "DIV", firstElementChild: null,
+    matches: (s) => s.includes('[role="menu"]'),
+    hasAttribute: () => false,
+    closest: () => null,
+  };
+  churnObserver.callback([{ type: "childList", target: churn.document.body, addedNodes: [dynamicMenu], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.partPasses, baselineCounts.partPasses + 1);
+  assert.equal(churnState.metrics.routePasses, baselineCounts.routePasses + 1);
+  assert.equal(churnState.metrics.predicatePasses, baselineCounts.predicatePasses,
+    "Menu-only childList insertion must not re-run predicate scans");
+
+  // Top-fade host gaining its first child element updates :has(*) without a full parts/scope pass (#415)
+  topFadeEmpty.firstElementChild = inertSpan;
+  churnObserver.callback([{ type: "childList", target: topFadeEmpty, addedNodes: [inertSpan], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(topFadeEmpty.getAttribute(starAttr), "true",
+    "Top-fade gaining a child element must immediately acquire the :has(*) marker");
+  assert.equal(churnState.metrics.predicatePasses, baselineCounts.predicatePasses + 1);
+  assert.equal(churnState.metrics.partPasses, baselineCounts.partPasses + 1);
+
+  // Table inserted and then removed inside preview dialog toggles :has(table) without route pass
+  const routesBeforeTable = churnState.metrics.routePasses;
+  previewPanel._hasTable = true;
+  const previewHost = {
+    closest: (s) => (s.includes('image-preview-dismiss-area') ? previewPanel : null),
+    hasAttribute: () => false,
+  };
+  churnObserver.callback([{ type: "childList", target: previewHost, addedNodes: [conversationTable], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(previewPanel.getAttribute(tableAttr), "true",
+    "Table mounted inside preview modal must immediately acquire the scoped :has(table) marker");
+  assert.equal(churnState.metrics.routePasses, routesBeforeTable);
+  previewPanel._hasTable = false;
+  churnObserver.callback([{ type: "childList", target: previewHost, addedNodes: [], removedNodes: [conversationTable] }]);
+  churn.flushTimers(100);
+  assert.equal(previewPanel.getAttribute(tableAttr), null,
+    "Removing the preview table must clear the scoped :has(table) marker");
+
+  // Dynamic data-app-shell-main-content-top-fade attribute acquisition on a non-empty wrapper (#415 P1)
+  assert.ok(churnObserver.options.attributeFilter.includes("data-app-shell-main-content-top-fade"),
+    "partObserver must observe dynamic top-fade attribute additions");
+  const lateTopFade = {
+    nodeType: 1, tagName: "DIV", parentElement: churn.partFixtures.main, firstElementChild: churn.partFixtures.thread,
+    _attrs: new Map([["data-app-shell-main-content-top-fade", "true"]]),
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    hasAttribute(k) { return this._attrs.has(k); },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    matches(s) { return s === "[data-app-shell-main-content-top-fade]"; },
+    closest() { return null; },
+  };
+  const prevChurnQueryAll = churn.document.querySelectorAll;
+  churn.document.querySelectorAll = (s) => s === "[data-app-shell-main-content-top-fade]"
+    ? [topFadeEmpty, topFadeWrapped, lateTopFade] : prevChurnQueryAll(s);
+  churnObserver.callback([{
+    type: "attributes", attributeName: "data-app-shell-main-content-top-fade", oldValue: null, target: lateTopFade,
+  }]);
+  churn.flushTimers(100);
+  assert.equal(lateTopFade.getAttribute(starAttr), "true",
+    "A non-empty wrapper gaining data-app-shell-main-content-top-fade must receive :has(*) marker");
+
+  // Already-open child inserted into existing [data-radix-popper-content-wrapper] triggers parts
+  const partsBeforePopper = churnState.metrics.partPasses;
+  const popperHost = { hasAttribute: (k) => k === "data-radix-popper-content-wrapper", closest: () => null };
+  const openPopperChild = {
+    nodeType: 1, tagName: "DIV", firstElementChild: null,
+    getAttribute: (k) => (k === "data-state" ? "open" : null),
+    matches: () => false, hasAttribute: () => false, closest: () => null,
+  };
+  churnObserver.callback([{ type: "childList", target: popperHost, addedNodes: [openPopperChild], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.partPasses, partsBeforePopper + 1,
+    "Mounting an already-open child inside [data-radix-popper-content-wrapper] must trigger parts refresh");
+
+  // Same-batch top-fade childList with _homeUtilityBar_ must trigger BOTH predicates and parts
+  const partsBeforeBatch = churnState.metrics.partPasses;
+  const predsBeforeBatch = churnState.metrics.predicatePasses;
+  const utilityChild = {
+    nodeType: 1, tagName: "DIV", firstElementChild: null,
+    matches: (s) => s.includes("_homeUtilityBar_"),
+    hasAttribute: () => false, closest: () => null,
+  };
+  churnObserver.callback([{ type: "childList", target: topFadeWrapped, addedNodes: [utilityChild], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.predicatePasses, predsBeforeBatch + 1);
+  assert.equal(churnState.metrics.partPasses, partsBeforeBatch + 1,
+    "Predicate dirty flag must not suppress parts dirty detection in the same childList batch");
+
+  // Case-insensitive input[type="TEXT"] -> "search" must trigger predicate refresh
+  const predsBeforeType = churnState.metrics.predicatePasses;
+  churnObserver.callback([{
+    type: "attributes", attributeName: "type", oldValue: "TEXT",
+    target: { tagName: "INPUT", getAttribute: () => "search", closest: () => null },
+  }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.predicatePasses, predsBeforeType + 1,
+    "HTML input type matching must be case-insensitive");
+
+  // Overlay mounted inside a contenteditable wrapper must not be dropped
+  const partsBeforeEscape = churnState.metrics.partPasses;
+  const escapedMenu = {
+    nodeType: 1, tagName: "DIV", firstElementChild: null,
+    matches: (s) => s.includes('[role="menu"]'),
+    hasAttribute: () => false, closest: () => null,
+  };
+  churnObserver.callback([{ type: "childList", target: editorParagraph, addedNodes: [escapedMenu], removedNodes: [] }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.partPasses, partsBeforeEscape + 1,
+    "Structural overlays mounted inside an editable wrapper must still trigger refresh");
+
+  // Already-open popover mounted into an existing Radix popper wrapper inside contenteditable
+  const partsBeforeEditorPopper = churnState.metrics.partPasses;
+  const editorPopperWrapper = {
+    nodeType: 1, tagName: "DIV", parentElement: editorNode,
+    hasAttribute: (k) => k === "data-radix-popper-content-wrapper",
+    closest: (s) => (s === '[contenteditable="true"], .ProseMirror' ? editorNode : null),
+  };
+  const editorOpenPopperChild = {
+    nodeType: 1, tagName: "DIV", parentElement: editorPopperWrapper, firstElementChild: null,
+    getAttribute: (k) => (k === "data-state" ? "open" : null),
+    matches: () => false, hasAttribute: () => false,
+    closest: (s) => (s === '[contenteditable="true"], .ProseMirror' ? editorNode : null),
+  };
+  churnObserver.callback([{
+    type: "childList", target: editorPopperWrapper, addedNodes: [editorOpenPopperChild], removedNodes: [],
+  }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.partPasses, partsBeforeEditorPopper + 1,
+    "Already-open child mounted into an existing Radix wrapper inside contenteditable must trigger parts refresh");
+  churnObserver.callback([{
+    type: "attributes", target: editorOpenPopperChild, attributeName: "data-state", oldValue: "closed",
+  }]);
+  churn.flushTimers(100);
+  assert.equal(churnState.metrics.partPasses, partsBeforeEditorPopper + 2,
+    "data-state flipping open inside an editable Radix wrapper must trigger parts refresh");
+
+  // Unrelated class changes on a composer-named element must do zero DOM queries
+  let composerClassQueryCount = 0;
+  const origChurnQsa = churn.document.querySelectorAll;
+  churn.document.querySelectorAll = (selector) => {
+    composerClassQueryCount += 1;
+    return origChurnQsa(selector);
+  };
+  const partsBeforeComposerNoise = churnState.metrics.partPasses;
+  const noisyComposerNode = {
+    getAttribute: (k) => (k === "class" ? "composer-input active" : null),
+    closest: () => null,
+  };
+  churnObserver.callback(Array.from({ length: 10 }, () => ({
+    type: "attributes", target: noisyComposerNode, attributeName: "class", oldValue: "composer-input idle",
+  })));
+  churn.flushTimers(100);
+  churn.document.querySelectorAll = origChurnQsa;
+  assert.equal(composerClassQueryCount, 0,
+    "Unrelated class token changes on composer-named elements must perform zero synchronous DOM queries");
+  assert.equal(churnState.metrics.partPasses, partsBeforeComposerNoise);
+
+  // Real Element fast-path (allDirectProof) skips node.matches() while mixed child+descendant walks above shared parent
+  class MockElement {
+    constructor(name, parentElement = null) {
+      this.name = name;
+      this.parentElement = parentElement;
+      this._attrs = new Map();
+      this.matchesCalls = 0;
+    }
+    getAttribute(k) { return this._attrs.get(k) ?? null; }
+    hasAttribute(k) { return this._attrs.has(k); }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    removeAttribute(k) { this._attrs.delete(k); }
+    closest() { return null; }
+    matches() { this.matchesCalls += 1; return true; }
+  }
+  const fastPath = makeFixture();
+  fastPath.context.Element = MockElement;
+  const fpRoot = new MockElement("fp-html", null);
+  const fpBody = new MockElement("fp-body", fpRoot);
+  const fpMain = new MockElement("fp-main", fpBody);
+  const fpChild = new MockElement("fp-home", fpMain);
+  const fpNativeQueryAll = fastPath.document.querySelectorAll;
+  fastPath.document.querySelectorAll = (selector) => {
+    if (selector === ".child-leaf" || selector === ".desc-leaf") return [fpChild];
+    return fpNativeQueryAll(selector);
+  };
+  const mixedCss = 'html[data-dream-skin="active"] main:has(> .child-leaf, .desc-leaf) { color: red; }';
+  const mixedManifest = cssPredicateManifest(mixedCss);
+  const mixedPayload = fastPath.payloadFor({}, mixedCss)
+    .replace(/const CSS_PREDICATES = \[[^\n]+\]/, `const CSS_PREDICATES = ${JSON.stringify(mixedManifest)}`);
+  vm.runInNewContext(mixedPayload, fastPath.context);
+  const fpMarker = fastPath.document.adoptedStyleSheets[0].text.match(/\[(data-dream-has-\d+)\]/)[1];
+  assert.equal(fpMain.getAttribute(fpMarker), "true",
+    "Direct child branch must mark shared parent");
+  assert.equal(fpBody.getAttribute(fpMarker), "true",
+    "Descendant branch must still walk above a parent already visited by a child branch");
+  assert.equal(fpRoot.getAttribute(fpMarker), "true",
+    "Descendant branch must walk all the way to the root");
+  assert.equal(fpMain.matchesCalls + fpBody.matchesCalls + fpRoot.matchesCalls, 0,
+    "allDirectProof must skip redundant Element.prototype.matches() subtree walks");
+
+  // Native appearance editor previewCss & cancel must keep structural :has() cached
+  const editorCssFixture = makeFixture();
+  vm.runInNewContext(editorCssFixture.payloadFor({}, 'html[data-dream-skin="active"] main:has([role="main"]) { color: red; }'), editorCssFixture.context);
+  const edState = editorCssFixture.window.__CODEX_DREAM_SKIN_STATE__;
+  assert.equal(edState.openAppearanceEditor({
+    token: "perf_check_token", themeID: "fixture", revision: "payload-rev",
+    language: "en", controlMode: "native", entry: {},
+  }), true);
+  assert.equal(edState.appearanceEditor.previewCss('[data-ds-part="sidebar"] { color: blue; }'), true);
+  assert.ok(!editorCssFixture.document.adoptedStyleSheets[0].text.includes(':has([role="main"])'),
+    "Native previewCss must preserve compiled predicate caching instead of restoring raw :has()");
+  edState.appearanceEditor.close();
+  assert.ok(!editorCssFixture.document.adoptedStyleSheets[0].text.includes(':has([role="main"])'),
+    "Cancelling the native appearance editor must restore optimized CSS rather than raw :has()");
+
+  // Unfocused composer home utility bar rule must beat base specificity (0,4,1) even when composerFocused is omitted
+  assert.match(
+    css,
+    /html\[data-dream-skin="active"\]:is\(\[data-dream-appearance~="composer"\], \[data-dream-appearance~="composer-color"\]\)\s+:is\(\[data-codex-composer-root\]\[data-composer-placement="home"\] \[data-composer-home-utility-bar-position="above"\],/,
+    "Composer appearance rule for home utility bar must out-specify the base home utility bar rule",
+  );
+
   const localBackgrounds = makeFixture();
   const communityCss = `@layer dreamskin-community {
   html[data-dream-skin="active"] [data-ds-part="sidebar"] {
@@ -1523,6 +1881,9 @@ html[data-dream-skin="active"] .builtin {
     for (const region of ["sidebar", "message", "composer", "message-focused", "composer-focused"]) {
       assert.equal(Number(regional.rootStyle.values.get(`--ds-${region}-alpha`)), (100 - amount) / 100);
     }
+    const regionalFlags = (regional.attrs.get("data-dream-appearance") || "").split(/\s+/);
+    assert.ok(!regionalFlags.includes("messageFocused") && !regionalFlags.includes("composerFocused"),
+      "Equal fallback focused alphas must not enable redundant hover/focus-within custom-property overrides");
     assert.equal(regional.rootStyle.values.get("--ds-upload-bg-alpha"), "0.4");
     assert.equal(regional.rootStyle.values.get("--ds-upload-panel-alt-alpha"), "0.4");
     vm.runInNewContext(regional.payloadFor({}), regional.context);
@@ -1539,6 +1900,9 @@ html[data-dream-skin="active"] .builtin {
   assert.equal(focusedOnly.rootStyle.values.has("--ds-composer-alpha"), false);
   assert.equal(focusedOnly.rootStyle.values.get("--ds-message-focused-alpha"), "0");
   assert.equal(focusedOnly.rootStyle.values.get("--ds-composer-focused-alpha"), "1");
+  const focusedOnlyFlags = (focusedOnly.attrs.get("data-dream-appearance") || "").split(/\s+/);
+  assert.ok(focusedOnlyFlags.includes("messageFocused") && focusedOnlyFlags.includes("composerFocused"),
+    "Explicit focused-only settings must still enable hover/focus-within appearance flags");
   const inherited = makeFixture();
   vm.runInNewContext(inherited.payloadFor({
     followTheme: true, userTransparency: 90, userSurfaceTransparency: { sidebar: 100 },

@@ -199,6 +199,21 @@ assert.match(cleanupEvaluations[0], /__CODEX_DREAM_SKIN_DISABLED__/);
 assert.match(cleanupEvaluations[1], /hasAttributes/);
 assert.ok((source.match(/probe\?\.excludedPetSurface && !await cleanupExcludedSurface/g) || []).length >= 2,
   "One-shot and watcher discovery must both clean excluded Pet targets.");
+const { waitForCodexProbe } = await import("../scripts/injector.mjs");
+let petProbeCalls = 0;
+const petProbeResult = await waitForCodexProbe({
+  async evaluate() {
+    petProbeCalls += 1;
+    return { codex: false, excludedPetSurface: true, markers: {} };
+  },
+}, 1800);
+assert.equal(petProbeResult?.excludedPetSurface, true);
+assert.equal(petProbeCalls, 1,
+  "waitForCodexProbe must return on the first poll for excluded Pet targets instead of spinning for 1.8s.");
+assert.match(source, /if \(!probe\?\.codex\) \{\s*await invalidateEarly\(record\);/,
+  "Rejected/excluded targets must invalidate the current document's early bootstrap before disconnect.");
+assert.match(source, /scheduleTargetBackoff\(target\.id, \{ baseDelayMs: 5000, excludedPet: true \}\);/,
+  "Watcher must back off confirmed excluded Pet targets.");
 assert.match(identityProbeSource, /selectorLiteral\("settings-panel"\)/,
   "The live probe must retain the current Settings structural marker.");
 assert.match(identityProbeSource, /return Boolean\(main && input && branded\)/,

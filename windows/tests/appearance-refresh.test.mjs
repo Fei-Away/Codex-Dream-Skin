@@ -49,6 +49,7 @@ const context = {
   },
   registerEarlyPayload: async () => "early",
   removeEarlyPayload: async () => {},
+  invalidateEarlyPayload: async () => {},
   earlyPayloadFor: (_payload, generation) => generation,
   waitForCodexProbe: async () => ({ codex: true }),
   applyToSession: async (session, payload) => {

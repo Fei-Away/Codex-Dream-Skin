@@ -536,12 +536,16 @@ async function probeSession(session) {
   })()`);
 }
 
-async function waitForCodexProbe(session, timeoutMs = 1800) {
+export async function waitForCodexProbe(session, timeoutMs = 1800) {
   const deadline = Date.now() + timeoutMs;
   let probe = null;
   while (Date.now() < deadline) {
-    probe = await probeSession(session);
-    if (probe?.codex) return probe;
+    try {
+      probe = await probeSession(session);
+      if (probe?.codex || probe?.excludedPetSurface) return probe;
+    } catch {
+      // The renderer may be between documents while the early payload waits.
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return probe;
@@ -1672,6 +1676,13 @@ async function runWatch(options) {
   let current = await loadPayload(options.themeDir);
   const sessions = new Map();
   const rejected = new Set();
+  const targetBackoff = new Map();
+  const scheduleTargetBackoff = (targetId, { baseDelayMs = 5000, excludedPet = false } = {}) => {
+    const previous = targetBackoff.get(targetId) ?? { failures: 0, excludedPet: false };
+    const failures = previous.failures + 1;
+    const delayMs = Math.min(30000, baseDelayMs * (2 ** Math.min(failures - 1, 3)));
+    targetBackoff.set(targetId, { failures, excludedPet, until: Date.now() + delayMs });
+  };
   let stopping = false;
   let reloadTimer = null;
   let reloadChain = Promise.resolve();
@@ -2060,7 +2071,19 @@ async function runWatch(options) {
         continue;
       }
 
-      if ((targets.length > 0 || sessions.size > 0) && Date.now() - lastPreferenceAuditAt >= 1000) {
+      const activeIds = new Set(targets.map((target) => target.id));
+      for (const id of targetBackoff.keys()) {
+        if (!activeIds.has(id)) targetBackoff.delete(id);
+      }
+      const nowMs = Date.now();
+      const hasEligibleTargets = targets.some((target) => {
+        if (sessions.has(target.id)) return false;
+        const entry = targetBackoff.get(target.id);
+        if (!entry) return true;
+        if (activeOperation && !entry.excludedPet) return true;
+        return entry.until <= nowMs;
+      });
+      if ((sessions.size > 0 || hasEligibleTargets) && Date.now() - lastPreferenceAuditAt >= 1000) {
         const now = Date.now();
         lastPreferenceAuditAt = now;
         const preferences = await readThemePreferences(current.theme.id, {
@@ -2093,7 +2116,6 @@ async function runWatch(options) {
         }
       }
 
-      const activeIds = new Set(targets.map((target) => target.id));
       for (const [id, record] of sessions) {
         if (!activeIds.has(id) || record.session.closed) {
           if (!record.session.closed && record.operationToken && !record.operationExternal) {
@@ -2111,6 +2133,8 @@ async function runWatch(options) {
       let recoveryFailedThisCycle = false;
       for (const target of targets) {
         if (sessions.has(target.id)) continue;
+        const backoff = targetBackoff.get(target.id);
+        if (backoff && (backoff.excludedPet || !activeOperation) && backoff.until > Date.now()) continue;
         let session;
         let record;
         let connectionEpoch;
@@ -2157,7 +2181,7 @@ async function runWatch(options) {
           }
           const probe = await waitForCodexProbe(session);
           if (!probe?.codex) {
-            await removeEarly(record);
+            await invalidateEarly(record);
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
               throw new Error("Excluded Pet surface cleanup did not verify");
             }
@@ -2167,10 +2191,16 @@ async function runWatch(options) {
               console.error(`[dream-skin] rejected non-ChatGPT app target ${target.id}`);
               rejected.add(target.id);
             }
-            if (probe?.excludedPetSurface) rejected.delete(target.id);
+            if (probe?.excludedPetSurface) {
+              rejected.delete(target.id);
+              scheduleTargetBackoff(target.id, { baseDelayMs: 5000, excludedPet: true });
+            } else {
+              scheduleTargetBackoff(target.id, { baseDelayMs: 1500, excludedPet: false });
+            }
             continue;
           }
           rejected.delete(target.id);
+          targetBackoff.delete(target.id);
           if (controlOnly || pausing || mutationEpoch !== connectionEpoch) {
             await invalidateEarly(record);
           }
@@ -2259,9 +2289,10 @@ async function runWatch(options) {
               await settleExternalProgress(record);
             }
           }
-          if (record) await removeEarly(record);
+          if (record) await invalidateEarly(record);
           session?.close();
           sessions.delete(target.id);
+          scheduleTargetBackoff(target.id, { baseDelayMs: 2500, excludedPet: false });
           console.error(`[dream-skin] inject failed for ${target.id}: ${error.message}`);
         } finally {
           finishTargetSetup();
@@ -2272,7 +2303,12 @@ async function runWatch(options) {
         await writeModeAck(options.operationAck, cycleRecovery.token, "full");
         pauseRecovery = null;
       }
-      const pollDelay = sessions.size ? 800 : (targets.length ? 250 : 100);
+      const remainingEligible = targets.some((target) => {
+        if (sessions.has(target.id)) return false;
+        const entry = targetBackoff.get(target.id);
+        return !entry || (activeOperation && !entry.excludedPet) || entry.until <= Date.now();
+      });
+      const pollDelay = sessions.size ? 800 : (targets.length === 0 ? 100 : (remainingEligible ? 250 : 800));
       await new Promise((resolve) => setTimeout(resolve, pollDelay));
     }
   } finally {

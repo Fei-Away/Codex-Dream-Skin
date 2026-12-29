@@ -67,6 +67,7 @@ function createFixture() {
   };
   return {
     context,
+    intervals,
     markers,
     brandAsCodex() { markers.branding = true; },
     makeNotReady() { root = null; },
@@ -198,6 +199,34 @@ assert.match(cleanupEvaluations[0], /__CODEX_DREAM_SKIN_DISABLED__/);
 assert.match(cleanupEvaluations[1], /hasAttributes/);
 assert.ok((source.match(/probe\?\.excludedPetSurface && !await cleanupExcludedSurface/g) || []).length >= 2,
   "One-shot and watcher discovery must both clean excluded Pet targets.");
+const { waitForCodexProbe, invalidateEarlyPayload } = await import("../scripts/injector.mjs");
+let petProbeCalls = 0;
+const petProbeResult = await waitForCodexProbe({
+  async evaluate() {
+    petProbeCalls += 1;
+    return { codex: false, excludedPetSurface: true, markers: {} };
+  },
+}, 1800);
+assert.equal(petProbeResult?.excludedPetSurface, true);
+assert.equal(petProbeCalls, 1,
+  "waitForCodexProbe must return on the first poll for excluded Pet targets instead of spinning for 1.8s.");
+const petEarly = createFixture();
+vm.runInNewContext(earlyPayloadFor('window.installs.push("pet");', "pet-gen"), petEarly.context);
+assert.equal(petEarly.intervals.size, 1,
+  "Before invalidation, an unmatched target starts the early bootstrap interval.");
+const removedEarlyIds = [];
+await invalidateEarlyPayload({
+  closed: false,
+  async evaluate(expression) { return vm.runInNewContext(expression, petEarly.context); },
+  async send(method, params) {
+    if (method === "Page.removeScriptToEvaluateOnNewDocument") removedEarlyIds.push(params.identifier);
+  },
+}, "early-pet-1");
+assert.deepEqual(removedEarlyIds, ["early-pet-1"]);
+petEarly.tick();
+assert.equal(petEarly.intervals.size, 0,
+  "invalidateEarlyPayload must stop the current document's early bootstrap timer on rejected/Pet targets.");
+assert.deepEqual(petEarly.context.window.installs, []);
 assert.match(identityProbeSource, /selectorLiteral\("settings-panel"\)/,
   "The live probe must retain the current Settings structural marker.");
 assert.match(identityProbeSource, /return Boolean\(main && input && branded\)/,
