@@ -820,6 +820,251 @@ export async function runRendererRuntimeTest(assetRoot) {
   const threadScrollbarRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === threadScrollbarSelector);
   assert.equal(threadScrollbarRules.length, 1, "Thread and new-tab scroll containers must theme scrollbar-color independently");
   assert.ok(parseRuleDeclarations(threadScrollbarRules[0][2]).has("scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent"));
+
+  const splitTopLevelComma = (input) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (ch === "(" || ch === "[") depth += 1;
+      else if (ch === ")" || ch === "]") depth -= 1;
+      else if (ch === "," && depth === 0) {
+        parts.push(input.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(input.slice(start).trim());
+    return parts;
+  };
+  const normalizeSelectorSpacing = (selector) =>
+    selector
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s*,\s*/g, ", ")
+      .trim();
+  const extractMatchingGroup = (text, openIndex) => {
+    let depth = 0;
+    for (let i = openIndex; i < text.length; i += 1) {
+      if (text[i] === "(") depth += 1;
+      else if (text[i] === ")") {
+        depth -= 1;
+        if (depth === 0) return text.slice(openIndex + 1, i);
+      }
+    }
+    throw new Error(`Unclosed group in selector: ${text}`);
+  };
+  const dotRules = [
+    ...css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ]
+    .map((rule) => ({
+      selector: normalizeSelectorSpacing(rule[1]),
+      declarations: parseRuleDeclarations(rule[2]),
+    }))
+    .filter((rule) => rule.selector.includes(".messaging-root.messaging-embedded"));
+  assert.equal(
+    dotRules.length,
+    11,
+    "Dot embedded conversation & reply-chain support must keep all 11 scoped rules",
+  );
+  const dotExclusion =
+    ':not(:is([data-app-shell-active-page="false"], [role="dialog"]:not(.reply-chain-focus-panel), [aria-modal="true"]), :is([data-app-shell-active-page="false"], [role="dialog"]:not(.reply-chain-focus-panel), [aria-modal="true"]) *)';
+  const dotTranscriptGroup =
+    ":is(.messaging-root.messaging-embedded > .thread-pane, .reply-chain-focus-panel .reply-chain-transcript)";
+  for (const rule of dotRules) {
+    assert.equal(
+      splitTopLevelComma(rule.selector).length,
+      1,
+      `Dot rules must not contain unscoped top-level selector lists: ${rule.selector}`,
+    );
+    assert.ok(
+      rule.selector.startsWith('html[data-dream-skin="active"]'),
+      `Every Dot rule must be gated by active Dream Skin: ${rule.selector}`,
+    );
+    assert.ok(
+      rule.selector.includes('main:is([data-ds-part="main"], [data-app-shell-main-surface])'),
+      `Every Dot rule must target the main shell surface: ${rule.selector}`,
+    );
+    assert.ok(
+      rule.selector.endsWith(dotExclusion) || rule.selector.endsWith(`${dotExclusion}::before`),
+      `Every Dot rule must terminate with inactive-page and modal-dialog exclusions: ${rule.selector}`,
+    );
+  }
+  const uniqueDotRule = (predicate, label) => {
+    const matches = dotRules.filter(predicate);
+    assert.equal(matches.length, 1, `Expected exactly 1 Dot rule for ${label}, found ${matches.length}`);
+    return matches[0];
+  };
+  const dotPaneRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.startsWith(
+        'html[data-dream-skin="active"] main:is([data-ds-part="main"], [data-app-shell-main-surface]) :is(',
+      ),
+    "embedded pane transparency",
+  );
+  const paneIsOpen = dotPaneRule.selector.indexOf(" :is(") + 4;
+  const paneBranches = splitTopLevelComma(extractMatchingGroup(dotPaneRule.selector, paneIsOpen))
+    .map(normalizeSelectorSpacing)
+    .sort();
+  assert.deepEqual(
+    paneBranches,
+    [
+      ".messaging-root.messaging-embedded:has(> .workspace > main.thread-pane)",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded",
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane > .messaging-root.messaging-embedded > .thread-pane",
+    ].sort(),
+    "Dot pane transparency rule must enumerate all 4 exact nested pane branches",
+  );
+  assert.ok(dotPaneRule.declarations.has("background-color: transparent !important"));
+  const dotReplyPanelRule = uniqueDotRule(
+    (rule) => rule.selector.endsWith(`main.thread-pane .reply-chain-focus-panel${dotExclusion}`),
+    "reply-chain focus panel host reset",
+  );
+  for (const decl of [
+    "background: transparent !important",
+    "border: 0 !important",
+    "border-radius: 0 !important",
+    "box-shadow: none !important",
+    "backdrop-filter: none !important",
+  ]) {
+    assert.ok(dotReplyPanelRule.declarations.has(decl), `Dot reply panel host rule must declare ${decl}`);
+  }
+  const dotReplyBackdropRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `.reply-chain-focus-panel:not([data-focus-exiting]):not([data-focus-backdrop-exiting]) > .reply-chain-backdrop${dotExclusion}`,
+      ),
+    "reply-chain focus backdrop tint",
+  );
+  assert.ok(
+    dotReplyBackdropRule.declarations.has("background-color: rgb(var(--ds-bg-rgb) / var(--ds-upload-bg-alpha, .42)) !important"),
+    "Dot reply-chain backdrop must tint gently from active theme background without blocking exit fade",
+  );
+  const dotReplyBackdropBeforeRule = uniqueDotRule(
+    (rule) => rule.selector.endsWith(`.reply-chain-focus-panel > .reply-chain-backdrop${dotExclusion}::before`),
+    "reply-chain focus backdrop toolbar strip clear",
+  );
+  assert.ok(
+    dotReplyBackdropBeforeRule.declarations.has("background-color: transparent !important"),
+    "Dot reply-chain backdrop ::before toolbar strip must be transparent",
+  );
+  const dotRowRule = uniqueDotRule(
+    (rule) => rule.selector.endsWith(`${dotTranscriptGroup} .message-list > article.message-row${dotExclusion}`),
+    "message row reset",
+  );
+  for (const declaration of [
+    "background-color: transparent !important",
+    "border-color: transparent !important",
+    "box-shadow: none !important",
+    "backdrop-filter: none !important",
+  ]) {
+    assert.ok(dotRowRule.declarations.has(declaration), `Dot row rule must declare ${declaration}`);
+  }
+  const dotIncomingBaseRule = uniqueDotRule(
+    (rule) =>
+      !rule.selector.includes("messageFocused") &&
+      rule.selector.endsWith(
+        `${dotTranscriptGroup} .message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface${dotExclusion}`,
+      ),
+    "incoming bubble base alpha",
+  );
+  for (const token of ["--codex-row-hover", "--dot-activity-bubble-background"]) {
+    assert.ok(
+      dotIncomingBaseRule.declarations.has(
+        `${token}: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha, var(--ds-upload-panel-alpha, .58)))`,
+      ),
+      `Incoming Dot bubble surfaces must bind ${token}`,
+    );
+  }
+  const dotIncomingFocusedRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.includes('[data-dream-appearance~="messageFocused"]') &&
+      rule.selector.endsWith(
+        `${dotTranscriptGroup} .message-list > article.message-row:not(.self):is(:hover, :focus-within) > .message-bubble-wrap .message-surface${dotExclusion}`,
+      ),
+    "incoming bubble focused alpha",
+  );
+  for (const token of ["--codex-row-hover", "--dot-activity-bubble-background"]) {
+    assert.ok(
+      dotIncomingFocusedRule.declarations.has(
+        `${token}: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha))`,
+      ),
+      `Incoming Dot bubble surfaces must honor messageFocused alpha for ${token}`,
+    );
+  }
+  const interactiveBlocks = [...css.matchAll(/\/\* DREAM_SKIN_APPEARANCE_INTERACTIVE_START \*\/([\s\S]*?)\/\* DREAM_SKIN_APPEARANCE_INTERACTIVE_END \*\//g)]
+    .map((m) => m[1])
+    .join("\n");
+  assert.ok(
+    interactiveBlocks.includes('[data-dream-appearance~="messageFocused"]') &&
+      interactiveBlocks.includes(".reply-chain-focus-panel .reply-chain-transcript"),
+    "Dot messageFocused rule must reside inside DREAM_SKIN_APPEARANCE_INTERACTIVE markers so idle threads skip it",
+  );
+  const dotMultipartRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `${dotTranscriptGroup} .message-list > article.message-row:not(.self) > .message-bubble-wrap .message-surface > .message-bubble:has(.message-bubble)${dotExclusion}`,
+      ),
+    "multipart wrapper transparency",
+  );
+  assert.ok(
+    dotMultipartRule.declarations.has("background-color: transparent !important"),
+    "Multipart Dot outer wrapper bubble must clear its background",
+  );
+  const dotOutgoingRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `${dotTranscriptGroup} .message-list > article.message-row.self:not(.assistant) > .message-bubble-wrap .message-surface > .message-bubble [data-markdown-text-style="assistant-message"][data-markdown-text-tone="inherit"]${dotExclusion}`,
+      ),
+    "outgoing bubble contrast",
+  );
+  assert.ok(
+    dotOutgoingRule.declarations.has("color: inherit !important") &&
+      dotOutgoingRule.declarations.has("text-shadow: none !important"),
+    "Outgoing Dot bubbles must preserve inherited foreground contrast without text-shadow",
+  );
+  const dotComposerRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.endsWith(
+        `.messaging-root.messaging-embedded > .workspace > main.thread-pane .composer-wrap${dotExclusion}`,
+      ),
+    "composer safe-area bottom border",
+  );
+  assert.ok(
+    dotComposerRule.declarations.has("border-bottom-color: transparent !important"),
+    "Dot composer safe-area bottom border must remain transparent without collapsing layout spacing",
+  );
+  const dotFadeRule = uniqueDotRule(
+    (rule) =>
+      rule.selector.startsWith(
+        'html[data-dream-skin="active"]:is([data-dream-task-mode="full"], [data-dream-art-task-mode="full"])',
+      ),
+    "full-mode decorative fades",
+  );
+  const fadePrefix = "main.thread-pane :is(";
+  const fadeIsOpen = dotFadeRule.selector.indexOf(fadePrefix) + fadePrefix.length - 1;
+  assert.ok(fadeIsOpen >= fadePrefix.length - 1, "Dot fade rule must scope its :is(...) targets under main.thread-pane");
+  const fadeBranches = splitTopLevelComma(extractMatchingGroup(dotFadeRule.selector, fadeIsOpen))
+    .map(normalizeSelectorSpacing)
+    .sort();
+  assert.deepEqual(
+    fadeBranches,
+    [
+      '[class*="_floatingHeader_"]',
+      ".reply-chain-focus-panel > .reply-chain-header",
+      '.composer-wrap [class*="_composer_"] .bg-gradient-to-t.from-surface',
+      ".composer-wrap [data-dot-composer] > .pointer-events-none > .pointer-events-none.from-surface",
+    ].sort(),
+    "Dot fade rule must cover floating headers, reply-chain headers, and both 26.1007 and 26.1218 composer fade structures",
+  );
+  assert.ok(
+    dotFadeRule.declarations.has("background-image: none !important"),
+    "Dot decorative header/composer fade removal must be restricted to full task mode",
+  );
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
@@ -873,6 +1118,152 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(home.attrs.get("data-dream-skin"), "active");
   assert.equal(home.attrs.get("data-dream-shell"), "dark");
   assert.equal(home.attrs.get("data-ds-part"), "root");
+
+  // Dot's fullscreen reply-chain focus pane carries role="dialog" without aria-modal.
+  // Confirm refreshParts skips tagging it as data-ds-part="dialog" so generic and
+  // community dialog card rules never paint an opaque overlay over replies, while
+  // real modal dialogs still receive data-ds-part="dialog".
+  {
+    const dotDlg = makeFixture({ nativeAppearance: "dark" });
+    const makeNode = (name, parent, attrList = [], matchList = []) => {
+      const vals = new Map(attrList);
+      const matches = new Set(matchList);
+      const node = {
+        name,
+        parentElement: parent,
+        getAttribute: (k) => (vals.has(k) ? vals.get(k) : null),
+        setAttribute: (k, v) => vals.set(k, String(v)),
+        removeAttribute: (k) => vals.delete(k),
+        hasAttribute: (k) => vals.has(k),
+        matches: (s) => matches.has(s),
+        closest(s) {
+          let cur = node;
+          while (cur) {
+            if (cur.matches?.(s)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        contains(c) {
+          let cur = c;
+          while (cur) {
+            if (cur === node) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        },
+        querySelector: () => null,
+      };
+      dotDlg.domNodes.add(node);
+      return node;
+    };
+    const dotThreadPane = makeNode("dot-thread-pane", dotDlg.partFixtures.main, [], [
+      ".messaging-root.messaging-embedded > .workspace > main.thread-pane",
+    ]);
+    const replyFocusPanel = makeNode("reply-focus-panel", dotThreadPane, [["role", "dialog"]], [
+      ".reply-chain-focus-panel",
+      '[role="dialog"]',
+    ]);
+    const modalReplyDialog = makeNode("modal-in-dot", dotThreadPane, [["role", "dialog"], ["aria-modal", "true"]], [
+      ".reply-chain-focus-panel",
+      '[role="dialog"]',
+      '[aria-modal="true"]',
+    ]);
+    const regularDialog = makeNode("regular-dialog", dotDlg.partFixtures.main, [["role", "dialog"]], [
+      '[role="dialog"]',
+    ]);
+    const origQsa = dotDlg.document.querySelectorAll;
+    dotDlg.document.querySelectorAll = (sel) => {
+      if (sel === '[role="dialog"]') return [replyFocusPanel, modalReplyDialog, regularDialog];
+      return origQsa(sel);
+    };
+    vm.runInNewContext(dotDlg.payloadFor({ art: { safeArea: "left", taskMode: "full" } }, css), dotDlg.context);
+    assert.equal(replyFocusPanel.getAttribute("data-ds-part"), null,
+      "Dot reply-chain focus pane must not be tagged as data-ds-part=dialog");
+    assert.equal(modalReplyDialog.getAttribute("data-ds-part"), "dialog",
+      "Real aria-modal dialogs must retain data-ds-part=dialog");
+    assert.equal(regularDialog.getAttribute("data-ds-part"), "dialog",
+      "Standard [role=dialog] overlays must retain data-ds-part=dialog");
+    // Verify Dot's two :has() predicates are compiled into scoped markers (zero raw :has() per #527)
+    // and only mark their exact hosts without scanning unrelated nodes.
+    const dotOuterRoot = makeNode("dot-outer-root", dotDlg.partFixtures.main, [["class", "messaging-root messaging-embedded"]], [
+      ".messaging-root.messaging-embedded",
+    ]);
+    dotOuterRoot.querySelector = (sel) => (sel === ":scope > .workspace > main.thread-pane" ? dotThreadPane : null);
+    const dotInnerRoot = makeNode("dot-inner-root", dotThreadPane, [["class", "messaging-root messaging-embedded"]], [
+      ".messaging-root.messaging-embedded",
+    ]);
+    const multipartBubble = makeNode("multipart-bubble", dotThreadPane, [["class", "message-bubble"]], [
+      ".message-bubble",
+    ]);
+    const innerPartBubble = makeNode("inner-part-bubble", multipartBubble, [["class", "message-bubble"]], [
+      ".message-bubble",
+    ]);
+    multipartBubble.querySelector = (sel) => (sel === ".message-bubble" ? innerPartBubble : null);
+    const leafBubble = makeNode("leaf-bubble", dotThreadPane, [["class", "message-bubble"]], [
+      ".message-bubble",
+    ]);
+    const prevQsa = dotDlg.document.querySelectorAll;
+    dotDlg.document.querySelectorAll = (sel) => {
+      if (sel === ".messaging-root.messaging-embedded") return [dotOuterRoot, dotInnerRoot];
+      if (sel === ".message-bubble") return [multipartBubble, innerPartBubble, leafBubble];
+      return prevQsa(sel);
+    };
+    const dotState = dotDlg.window.__CODEX_DREAM_SKIN_STATE__;
+    const dotObserver = dotDlg.observers.find((observer) => observer.options?.childList);
+    dotObserver.callback([{
+      type: "childList",
+      target: dotThreadPane,
+      addedNodes: [{ nodeType: 1, tagName: "DIV", firstElementChild: null, matches: (s) => s.includes(".message-bubble") }],
+      removedNodes: [],
+    }]);
+    dotDlg.flushTimers(100);
+    const activeSheetText = dotDlg.document.adoptedStyleSheets[0]?.text || "";
+    assert.ok(!activeSheetText.includes(":has("),
+      "Default theme stylesheet with Dot rules must still contain zero raw :has() selectors (#527)");
+    assert.ok(!activeSheetText.includes('[data-dream-appearance~="messageFocused"]'),
+      "Idle Dot messageFocused rule must be omitted when interactive appearance flags are inactive");
+    const dotRootAttr = activeSheetText.match(/\.messaging-root\.messaging-embedded:is\(:where\(\[(data-dream-has-\d+)\]\)/)?.[1];
+    const dotBubbleAttr = activeSheetText.match(/\.message-bubble:is\(:where\(\[(data-dream-has-\d+)\]\)/)?.[1];
+    assert.ok(dotRootAttr, "Dot root predicate must compile to a cached data-dream-has marker");
+    assert.ok(dotBubbleAttr, "Dot nested-bubble predicate must compile to a cached data-dream-has marker");
+    assert.equal(dotOuterRoot.getAttribute(dotRootAttr), "true",
+      "Outer Dot .messaging-root.messaging-embedded must receive its scoped predicate marker");
+    assert.equal(dotInnerRoot.getAttribute(dotRootAttr), null,
+      "Inner Dot .messaging-root.messaging-embedded without > .workspace > main.thread-pane must not be marked");
+    assert.equal(multipartBubble.getAttribute(dotBubbleAttr), "true",
+      "Multipart outer .message-bubble must receive its scoped predicate marker");
+    assert.equal(innerPartBubble.getAttribute(dotBubbleAttr), null,
+      "Inner leaf .message-bubble must not receive the nested-bubble marker");
+    assert.equal(leafBubble.getAttribute(dotBubbleAttr), null,
+      "Single-part .message-bubble must not receive the nested-bubble marker");
+
+    // Unrelated substring class churn (e.g. workspace-pill) must stay zero-cost;
+    // exact Dot class toggles must schedule predicate/part refreshes.
+    const beforeChurn = { parts: dotState.metrics.partPasses, preds: dotState.metrics.predicatePasses };
+    const unrelatedClassNode = makeNode("unrelated", dotDlg.partFixtures.main, [["class", "workspace-pill"]], []);
+    dotObserver.callback([{ type: "attributes", target: unrelatedClassNode, attributeName: "class", oldValue: "pill" }]);
+    dotDlg.flushTimers(100);
+    assert.deepEqual(
+      { parts: dotState.metrics.partPasses, preds: dotState.metrics.predicatePasses },
+      beforeChurn,
+      "Unrelated class tokens containing 'workspace' must not trigger Dot predicate/part refreshes",
+    );
+    replyFocusPanel.setAttribute("class", "reply-chain-panel");
+    replyFocusPanel.matches = (s) => s === '[role="dialog"]';
+    dotObserver.callback([{
+      type: "attributes",
+      target: replyFocusPanel,
+      attributeName: "class",
+      oldValue: "reply-chain-panel reply-chain-focus-panel",
+    }]);
+    dotDlg.flushTimers(100);
+    assert.ok(dotState.metrics.partPasses > beforeChurn.parts,
+      "Toggling reply-chain-focus-panel class must schedule a part refresh");
+    assert.equal(replyFocusPanel.getAttribute("data-ds-part"), "dialog",
+      "Removing reply-chain-focus-panel class from a dialog must restore data-ds-part=dialog");
+    dotState.cleanup();
+  }
   assert.equal(state.styleMode, "adopted");
   assert.equal(home.document.adoptedStyleSheets.length, 1);
   assert.equal(state.scope.baseState, "home");

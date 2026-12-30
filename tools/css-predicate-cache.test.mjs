@@ -76,6 +76,11 @@ test("scoped predicate host guard rejects spaced, commented, or misplaced :has(*
     ".other:has( table ) {}",
     'a { content: "/*"; } .other:has(table) {} b { content: "*/"; }',
     'a { content: "/*"; } .other:has(*) {} b { content: "*/"; }',
+    ".other:has(> .workspace > main.thread-pane) {}",
+    ".messaging-root.messaging-embedded:has( > .workspace > main.thread-pane ) {}",
+    ".other:has(.message-bubble) {}",
+    ".message-bubble:has( .message-bubble ) {}",
+    'a { content: "/*"; } .other:has(.message-bubble) {} b { content: "*/"; }',
   ]) {
     assert.throws(() => validateScopedPredicateHosts(bad), undefined, bad);
   }
@@ -91,8 +96,10 @@ test("current expanded platform CSS is supported and executable has predicates a
     assert.deepEqual(cssPredicateManifest(optimized), [], relative);
     assert.equal(new Set(manifest.map(({ attribute }) => attribute)).size, manifest.length, relative);
 
-    const { starCount, tableCount } = validateScopedPredicateHosts(css);
+    const { starCount, tableCount, dotRootCount, dotNestedBubbleCount } = validateScopedPredicateHosts(css);
     assert.ok(starCount >= 1, `${relative} must retain the #415 top-fade childless guard`);
     assert.equal(tableCount, 1, `${relative} must keep exactly one bare :has(table) rule`);
+    assert.equal(dotRootCount, 1, `${relative} must keep exactly one Dot root :has() rule`);
+    assert.equal(dotNestedBubbleCount, 1, `${relative} must keep exactly one Dot nested-bubble :has() rule`);
   }
 });
