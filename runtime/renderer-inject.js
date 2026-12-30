@@ -1115,7 +1115,18 @@
         '[data-composer-overlay-floating-ui="true"]',
       ),
     ]);
-    addPart(desired, "dialog", selectorNodes("overlay-dialog"));
+    const isDotReplyFocusDialog = (node) => Boolean(
+      node?.getAttribute?.("aria-modal") !== "true"
+      && !node?.matches?.('[aria-modal="true"]')
+      && (node?.classList?.contains?.("reply-chain-focus-panel")
+        || node?.matches?.(".reply-chain-focus-panel"))
+      && node?.closest?.(".messaging-root.messaging-embedded > .workspace > main.thread-pane"),
+    );
+    addPart(
+      desired,
+      "dialog",
+      selectorNodes("overlay-dialog").filter((node) => !isDotReplyFocusDialog(node)),
+    );
     const homeHero = selectorNodes("game-source")[0] ??
       selectorNodes("home-icon")[0]?.parentElement;
     addPart(desired, "home-hero", homeHero ? [homeHero] : []);
@@ -1231,6 +1242,18 @@
       test: (node) => (typeof node.querySelector === "function"
         ? node.querySelector("table") !== null
         : Boolean(node.matches?.(":has(table)"))),
+    }],
+    [":has(> .workspace > main.thread-pane)", {
+      hosts: ".messaging-root.messaging-embedded",
+      test: (node) => (typeof node.querySelector === "function"
+        ? node.querySelector(":scope > .workspace > main.thread-pane") !== null
+        : Boolean(node.matches?.(":has(> .workspace > main.thread-pane)"))),
+    }],
+    [":has(.message-bubble)", {
+      hosts: ".message-bubble",
+      test: (node) => (typeof node.querySelector === "function"
+        ? node.querySelector(".message-bubble") !== null
+        : Boolean(node.matches?.(":has(.message-bubble)"))),
     }],
   ]);
   const PREDICATE_META = CSS_PREDICATES.map((predicate) => {
@@ -1520,6 +1543,7 @@
       ".group\\/project-selector", "[data-mention-list-scroll-area]",
       "[data-anchor-positioning]", '[data-testid="image-preview-dismiss-area"]',
       '[role="dialog"]', ".codex-dialog-overlay",
+      ".messaging-root", ".thread-pane", ".message-bubble",
       "[data-app-shell-active-page]", "[data-rail-home-surface]",
     ].join(", ");
     const PART_ONLY_ELEMENT_SELECTOR = [
@@ -1543,8 +1567,8 @@
       "[data-mention-list-scroll-area]", "[data-anchor-positioning]", `[${PART_ATTR}]`,
     ].join(", ");
     const USER_BUBBLE_SELECTOR = '[class*="max-w-"][class*="rounded-2xl"][class*="text-start"], [data-user-message-bubble], [data-composer-attachment-pill]';
-    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector|codex-dialog-overlay/;
-    const partClass = /app-shell-left-panel|app-header-tint|_Header_|group\/home-suggestions|thread-scroll-container|composer-surface-chrome|_ComposerLayoutRoot_|_ComposerLayoutFooter_|_footer_|ProseMirror/;
+    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector|codex-dialog-overlay|(?:^|\s)(?:messaging-root|messaging-embedded|workspace|thread-pane|message-bubble)(?=\s|$)/;
+    const partClass = /app-shell-left-panel|app-header-tint|_Header_|group\/home-suggestions|thread-scroll-container|composer-surface-chrome|_ComposerLayoutRoot_|_ComposerLayoutFooter_|_footer_|ProseMirror|(?:^|\s)reply-chain-focus-panel(?=\s|$)/;
     const structuralClass = new RegExp(`${predicateClass.source}|${partClass.source}`);
     const fallbackComposerClass = /composer|prompt/i;
     const userBubbleClass = /max-w-|rounded-2xl|text-start/;

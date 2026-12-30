@@ -152,14 +152,18 @@ function selectorSegmentAt(css, hasIndex) {
 }
 
 // Runtime host-scoping in renderer-inject.js evaluates :has(*) only on
-// [data-app-shell-main-content-top-fade] and bare :has(table) only on
-// [role="dialog"] [data-testid="image-preview-dismiss-area"] > *. Fail closed
-// at sync/test time if any CSS rule uses either broad predicate on another host.
+// [data-app-shell-main-content-top-fade], bare :has(table) only on
+// [role="dialog"] [data-testid="image-preview-dismiss-area"] > *,
+// :has(> .workspace > main.thread-pane) only on .messaging-root.messaging-embedded,
+// and :has(.message-bubble) only on .message-bubble. Fail closed at sync/test
+// time if any CSS rule uses these predicates on another host.
 export function validateScopedPredicateHosts(css) {
   let quote = null;
   let comment = false;
   let starCount = 0;
   let tableCount = 0;
+  let dotRootCount = 0;
+  let dotNestedBubbleCount = 0;
   for (let i = 0; i < css.length; i += 1) {
     const ch = css[i];
     if (comment) {
@@ -206,7 +210,20 @@ export function validateScopedPredicateHosts(css) {
         || before !== 'html[data-dream-skin="active"] [role="dialog"] [data-testid="image-preview-dismiss-area"] >') {
         throw new Error(`Unsupported :has(table) host or spacing: ${before}:has(${rawArg})`);
       }
+    } else if (normalizedArg === "> .workspace > main.thread-pane") {
+      dotRootCount += 1;
+      const before = selectorSegmentAt(css, start);
+      if (rawArg !== "> .workspace > main.thread-pane"
+        || !before.endsWith(".messaging-root.messaging-embedded")) {
+        throw new Error(`Unsupported Dot root :has() host or spacing: ${before}:has(${rawArg})`);
+      }
+    } else if (normalizedArg === ".message-bubble") {
+      dotNestedBubbleCount += 1;
+      const before = selectorSegmentAt(css, start);
+      if (rawArg !== ".message-bubble" || !before.endsWith(".message-bubble")) {
+        throw new Error(`Unsupported :has(.message-bubble) host or spacing: ${before}:has(${rawArg})`);
+      }
     }
   }
-  return { starCount, tableCount };
+  return { starCount, tableCount, dotRootCount, dotNestedBubbleCount };
 }
