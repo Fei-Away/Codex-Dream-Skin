@@ -820,6 +820,135 @@ export async function runRendererRuntimeTest(assetRoot) {
   const threadScrollbarRules = popupRules.filter((rule) => rule[1].replace(/\s+/g, " ").trim() === threadScrollbarSelector);
   assert.equal(threadScrollbarRules.length, 1, "Thread and new-tab scroll containers must theme scrollbar-color independently");
   assert.ok(parseRuleDeclarations(threadScrollbarRules[0][2]).has("scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent"));
+
+  const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const splitTopLevelComma = (input) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (ch === "(" || ch === "[") depth += 1;
+      else if (ch === ")" || ch === "]") depth -= 1;
+      else if (ch === "," && depth === 0) {
+        parts.push(input.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(input.slice(start).trim());
+    return parts;
+  };
+  const normalizeSelectorSpacing = (selector) =>
+    selector
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s*,\s*/g, ", ")
+      .trim();
+  const extractAtMediaBodies = (source, conditionPattern) => {
+    const clean = stripComments(source);
+    const bodies = [];
+    const matcher = /@media\s*([^{]+)\{/g;
+    let match;
+    while ((match = matcher.exec(clean)) !== null) {
+      if (!conditionPattern.test(match[1].replace(/\s+/g, " ").trim())) continue;
+      let depth = 1;
+      let cursor = matcher.lastIndex;
+      while (cursor < clean.length && depth > 0) {
+        if (clean[cursor] === "{") depth += 1;
+        else if (clean[cursor] === "}") depth -= 1;
+        cursor += 1;
+      }
+      bodies.push(clean.slice(matcher.lastIndex, cursor - 1));
+    }
+    return bodies;
+  };
+  const isHighContrastScrollbarRule = (rule) =>
+    /\[data-contrast\s*=\s*["']high["']\]/.test(rule[1]) && /scrollbar-color\s*:/.test(rule[2]);
+  const forcedColorsNoneBodies = extractAtMediaBodies(css, /^\(\s*forced-colors\s*:\s*none\s*\)$/);
+  assert.ok(
+    forcedColorsNoneBodies.length >= 1,
+    "High-contrast scrollbar track override must be guarded by @media (forced-colors: none)",
+  );
+  const highContrastScrollbarRules = forcedColorsNoneBodies.flatMap((body) =>
+    [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(isHighContrastScrollbarRule),
+  );
+  assert.equal(
+    highContrastScrollbarRules.length,
+    1,
+    "High-contrast scrollbars must have one transparent-track override rule inside @media (forced-colors: none)",
+  );
+  const allHighContrastScrollbarRules = popupRules.filter(isHighContrastScrollbarRule);
+  assert.equal(
+    allHighContrastScrollbarRules.length,
+    1,
+    "High-contrast scrollbar overrides must not appear outside @media (forced-colors: none)",
+  );
+  const highContrastDeclarations = [...parseRuleDeclarations(highContrastScrollbarRules[0][2])].map((d) =>
+    d.toLowerCase(),
+  );
+  assert.ok(
+    highContrastDeclarations.includes("scrollbar-color: canvastext transparent !important"),
+    "High-contrast scrollbars must preserve system CanvasText thumb contrast on a transparent track",
+  );
+  const expectedScrollTargets = [
+    ".overflow-auto",
+    ".overflow-scroll",
+    ".overflow-x-auto",
+    ".overflow-y-auto",
+    ".overflow-x-scroll",
+    ".overflow-y-scroll",
+    ":where(.messaging-root) .messages-scroll",
+  ].sort();
+  const expectedContrastGates = ['[data-contrast="high"]', '[data-contrast="high"] *'].sort();
+  const highContrastSelectors = splitTopLevelComma(highContrastScrollbarRules[0][1]).map(
+    normalizeSelectorSpacing,
+  );
+  assert.ok(
+    highContrastSelectors.every((s) => s.length > 0),
+    "High-contrast scrollbar selector list must not contain empty entries or trailing commas",
+  );
+  assert.equal(
+    highContrastSelectors.length,
+    2,
+    "High-contrast scrollbar rule must cover both default and interactive states",
+  );
+  const seenStates = new Set();
+  for (const selector of highContrastSelectors) {
+    const parsed = /^html\[data-dream-skin="active"\] :is\((.+)\):where\(([^)]+)\)(.*)$/.exec(selector);
+    assert.ok(parsed, `Unexpected high-contrast scrollbar selector shape: ${selector}`);
+    const targets = splitTopLevelComma(parsed[1]).map(normalizeSelectorSpacing);
+    assert.ok(targets.every((t) => t.length > 0), "Scroll target list must not contain empty entries");
+    assert.deepEqual(
+      targets.sort(),
+      expectedScrollTargets,
+      "High-contrast scrollbar rule must cover every native high-contrast scroll target",
+    );
+    const contrastGates = splitTopLevelComma(parsed[2]).map(normalizeSelectorSpacing);
+    assert.ok(contrastGates.every((g) => g.length > 0), "Contrast gate list must not contain empty entries");
+    assert.deepEqual(
+      contrastGates.sort(),
+      expectedContrastGates,
+      'High-contrast scrollbar rule must match both [data-contrast="high"] roots and descendants',
+    );
+    // Preserve leading whitespace in suffix so descendant combinators like ":where(...) :is(:hover, :active)" fail
+    const suffix = parsed[3];
+    if (suffix === "") {
+      seenStates.add("base");
+    } else {
+      const interactive = /^:is\(([^)]+)\)$/.exec(suffix);
+      assert.ok(interactive, `Unexpected interactive state suffix (must attach directly without whitespace): ${JSON.stringify(suffix)}`);
+      const states = splitTopLevelComma(interactive[1]).map(normalizeSelectorSpacing);
+      assert.ok(states.every((s) => s.length > 0), "Interactive state list must not contain empty entries");
+      assert.deepEqual(
+        states.sort(),
+        [":active", ":hover"],
+        "Interactive high-contrast scrollbar selector must cover :hover and :active",
+      );
+      seenStates.add("interactive");
+    }
+  }
+  assert.deepEqual([...seenStates].sort(), ["base", "interactive"]);
   assert.match(
     css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
