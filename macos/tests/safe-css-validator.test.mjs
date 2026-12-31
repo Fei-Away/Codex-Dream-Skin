@@ -179,6 +179,22 @@ test("compiles bounded root and toolbar bridges for visible inherited styling", 
       "Root color bridging must preserve the canonical body wallpaper.");
     assert.match(runtime, /font-family: system-ui, sans-serif !important;/);
     assert.match(runtime, /composer-toolbar[^\n]+:where\(button:not/);
+    for (const excluded of [
+      '[data-variant="solid"]',
+      '[class~="bg-token-foreground"]',
+      '[class~="bg-composer-primary"]',
+      '[class~="bg-primary-solid"]',
+      '[aria-label="发送"]',
+      '[aria-label="停止"]',
+      '[aria-label*="send" i]',
+      '[aria-label*="stop" i]',
+      '[aria-label*="voice" i]',
+    ]) {
+      assert.ok(
+        runtime.includes(excluded),
+        `composer-toolbar color bridge must exclude primary action selector ${excluded}`,
+      );
+    }
     assert.match(runtime, /color: var\(--ds-theme-color-muted\) !important;/);
   }
 });

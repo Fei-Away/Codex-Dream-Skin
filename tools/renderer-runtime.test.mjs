@@ -837,9 +837,61 @@ export async function runRendererRuntimeTest(assetRoot) {
   );
   assert.match(
     css,
-    /button\[class~="bg-primary-solid"\][\s\S]{0,520}color:\s*var\(--ds-on-accent\)\s*!important/,
-    "Current composer actions must retain computed accent foreground contrast.",
+    /button\[class~="bg-primary-solid"\],\s*button\[class~="bg-composer-primary"\][\s\S]{0,520}color:\s*var\(--ds-on-accent\)\s*!important/,
+    "Current composer actions (including 26.1218 bg-composer-primary) must retain computed accent foreground contrast.",
   );
+  const composerPrimaryHoverRules = popupRules.filter((rule) =>
+    rule[1].includes('button[class~="bg-composer-primary"]') && rule[1].includes(":hover"),
+  );
+  assert.equal(
+    composerPrimaryHoverRules.length,
+    1,
+    "Primary composer actions must have a dedicated enabled :hover rule preserving accent fill and contrast",
+  );
+  assert.ok(
+    composerPrimaryHoverRules[0][1].includes(':not(:disabled):not([aria-disabled="true"]):hover'),
+    "Primary composer hover rule must stay gated to enabled buttons",
+  );
+  const primaryHoverDecls = parseRuleDeclarations(composerPrimaryHoverRules[0][2]);
+  assert.ok(primaryHoverDecls.has("background: var(--ds-accent) !important"));
+  assert.ok(primaryHoverDecls.has("color: var(--ds-on-accent) !important"));
+  const composerGhostHoverRules = popupRules.filter((rule) =>
+    rule[1].includes('group/composer-attachment') && rule[1].includes(":hover"),
+  );
+  assert.equal(composerGhostHoverRules.length, 1);
+  for (const excluded of [
+    '[class~="bg-token-foreground"]',
+    '[class~="bg-composer-primary"]',
+    '[class~="bg-primary-solid"]',
+    '[aria-label="发送"]',
+    '[aria-label="停止"]',
+    '[aria-label*="send" i]',
+    '[aria-label*="stop" i]',
+    '[aria-label*="voice" i]',
+  ]) {
+    assert.ok(
+      composerGhostHoverRules[0][1].includes(excluded),
+      `Composer secondary button hover must exclude primary action ${excluded}`,
+    );
+  }
+  const uploadComposerBtnRules = popupRules.filter((rule) =>
+    rule[1].includes('[data-dream-upload-alpha="true"]')
+    && rule[1].includes('[data-ds-part="composer"]')
+    && rule[1].includes("button:not(:disabled)")
+    && parseRuleDeclarations(rule[2]).has("color: var(--ds-text) !important"),
+  );
+  assert.equal(uploadComposerBtnRules.length, 1);
+  for (const excluded of [
+    '[class~="bg-composer-primary"]',
+    '[class~="bg-primary-solid"]',
+    '[aria-label="停止"]',
+    '[aria-label*="stop" i]',
+  ]) {
+    assert.ok(
+      uploadComposerBtnRules[0][1].includes(excluded),
+      `Uploaded-theme composer button text override must exclude primary action ${excluded}`,
+    );
+  }
   assert.match(
     css,
     /(?:__DREAM_SELECTOR_SHELL_MAIN__|main:is\(\.main-surface, \[data-app-shell-main-surface\], \[class\*="_MainContentSurface_"\]\))[\s\S]{0,180}\[data-vscode-context\]\[tabindex="0"\]:focus-visible[\s\S]{0,120}outline:\s*none\s*!important;/,

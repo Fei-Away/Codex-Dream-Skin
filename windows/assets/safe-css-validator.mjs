@@ -599,8 +599,13 @@ function compileRuntimeCss(parsed) {
     const toolbarColor = part === "composer-toolbar"
       ? declarations.find(({ property }) => property === "color") : null;
     if (toolbarColor) {
-      const controls = `${selector} :where(button:not([class~="bg-token-foreground"]), ` +
-        `button:not([class~="bg-token-foreground"]) *)`;
+      const excludedPrimary = '[data-variant="solid"], [class~="bg-token-foreground"], ' +
+        '[class~="bg-composer-primary"], [class~="bg-primary-solid"], ' +
+        '[aria-label="发送"], [aria-label="停止"], [aria-label*="语音"], ' +
+        '[aria-label*="对话"], [aria-label*="send" i], [aria-label*="stop" i], ' +
+        '[aria-label*="voice" i]';
+      const controls = `${selector} :where(button:not(${excludedPrimary}), ` +
+        `button:not(${excludedPrimary}) *)`;
       compiledRules.push(`  ${controls} {\n    color: ${toolbarColor.value} !important;\n  }`);
     }
   }
