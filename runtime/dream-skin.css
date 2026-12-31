@@ -1270,7 +1270,7 @@ html[data-dream-skin="active"][data-dream-shell="light"][data-dream-art-wide="tr
 }
 
 html[data-dream-skin="active"] __DREAM_SELECTOR_HOME_UTILITY__ button,
-html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__ button:not([class~="bg-token-foreground"]) {
+html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__ button:not([class~="bg-token-foreground"], [class~="bg-composer-primary"], [class~="bg-primary-solid"], [aria-label="发送"], [aria-label="停止"], [aria-label*="语音"], [aria-label*="对话"], [aria-label*="send" i], [aria-label*="stop" i], [aria-label*="voice" i]) {
   color: var(--ds-muted) !important;
 }
 
@@ -1285,7 +1285,7 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__ button:not([cl
 }
 
 html[data-dream-skin="active"] __DREAM_SELECTOR_HOME_UTILITY__ button:not(:where([class~="group/composer-attachment"] > .bg-neutral-solid.text-neutral-solid)):hover,
-html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__ button:not([class~="bg-token-foreground"]):not(:where([class~="group/composer-attachment"] > .bg-neutral-solid.text-neutral-solid)):hover {
+html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__ button:not([class~="bg-token-foreground"], [class~="bg-composer-primary"], [class~="bg-primary-solid"], [aria-label="发送"], [aria-label="停止"], [aria-label*="语音"], [aria-label*="对话"], [aria-label*="send" i], [aria-label*="stop" i], [aria-label*="voice" i]):not(:where([class~="group/composer-attachment"] > .bg-neutral-solid.text-neutral-solid)):hover {
   color: var(--ds-text) !important;
   background: rgb(var(--ds-accent-rgb) / .10) !important;
 }
@@ -1516,10 +1516,11 @@ html[data-dream-skin="active"] button[class~="bg-token-foreground"] {
   box-shadow: 0 5px 14px rgb(var(--ds-accent-rgb) / .20) !important;
 }
 
-/* Current send, stop, and voice actions do not consistently retain the old
-   foreground utility. Keep their icons on the computed accent foreground. */
+/* Current send, stop, and voice actions (including Codex 26.1218's
+   bg-composer-primary) do not retain the old bg-token-foreground utility.
+   Keep their icons on the computed accent foreground at rest and on hover. */
 html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__
-  :is(button[class~="bg-primary-solid"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]) {
+  :is(button[class~="bg-primary-solid"], button[class~="bg-composer-primary"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]) {
   border-color: rgb(var(--ds-text-rgb) / .46) !important;
   background: var(--ds-accent) !important;
   color: var(--ds-on-accent) !important;
@@ -1529,7 +1530,17 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__
 }
 
 html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__
-  :is(button[class~="bg-primary-solid"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]) * {
+  :is(button[class~="bg-primary-solid"], button[class~="bg-composer-primary"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]):not(:disabled):not([aria-disabled="true"]):hover {
+  border-color: rgb(var(--ds-text-rgb) / .68) !important;
+  background: var(--ds-accent) !important;
+  color: var(--ds-on-accent) !important;
+  box-shadow:
+    0 6px 18px rgb(var(--ds-accent-rgb) / .32),
+    inset 0 1px rgb(var(--ds-text-rgb) / .54) !important;
+}
+
+html[data-dream-skin="active"] __DREAM_SELECTOR_COMPOSER_CHROME__
+  :is(button[class~="bg-primary-solid"], button[class~="bg-composer-primary"], button[aria-label="发送"], button[aria-label="停止"], button[aria-label*="语音"], button[aria-label*="对话"], button[aria-label*="send" i], button[aria-label*="stop" i], button[aria-label*="voice" i]) * {
   color: currentColor !important;
   opacity: 1 !important;
 }
@@ -1757,8 +1768,11 @@ html[data-dream-skin="active"] [data-ds-part="sidebar"] nav {
   --color-text-tertiary: var(--ds-muted);
 }
 html[data-dream-skin="active"][data-dream-upload-alpha="true"]
-  :is([data-ds-part="sidebar"], [data-ds-part="header"], [data-ds-part="composer"])
-  button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]):not([aria-label="发送"]):not([aria-label="Send"]) {
+  :is([data-ds-part="sidebar"], [data-ds-part="header"])
+  button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"], [class~="bg-token-foreground"], [class~="bg-composer-primary"], [class~="bg-primary-solid"]),
+html[data-dream-skin="active"][data-dream-upload-alpha="true"]
+  [data-ds-part="composer"]
+  button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"], [class~="bg-token-foreground"], [class~="bg-composer-primary"], [class~="bg-primary-solid"], [aria-label="发送"], [aria-label="停止"], [aria-label*="语音"], [aria-label*="对话"], [aria-label*="send" i], [aria-label*="stop" i], [aria-label*="voice" i]) {
   color: var(--ds-text) !important;
 }
 html[data-dream-skin="active"] [data-ds-part="composer"] [contenteditable="true"] {
