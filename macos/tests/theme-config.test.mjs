@@ -158,6 +158,16 @@ args = [
   await runThemeConfig("restore", addedConfig, addedBackup);
   assert.equal(await fs.readFile(addedConfig, "utf8"), desktop + addition);
 
+  await assertRoundTrip("desktop-string-lookalike", '[desktop]\nnotes = """\n  appearanceTheme = "fake"\n"""\nappearanceTheme = "system"\n');
+  const lookalikes = path.join(tempRoot, "no-desktop-lookalikes.toml");
+  const lookalikesBackup = path.join(tempRoot, "no-desktop-lookalikes-backup.json");
+  const lookalikesOriginal = 'notes = """\ndesktop.appearanceTheme = "fake"\n"""\n[other]\ndesktop.appearanceTheme = "other"\n';
+  await fs.writeFile(lookalikes, lookalikesOriginal);
+  await runThemeConfig("install", lookalikes, lookalikesBackup, "dark");
+  assert.equal(await fs.readFile(lookalikes, "utf8"), `${lookalikesOriginal}\n[desktop]\nappearanceTheme = "dark"\n`);
+  await runThemeConfig("restore", lookalikes, lookalikesBackup);
+  assert.equal(await fs.readFile(lookalikes, "utf8"), `${lookalikesOriginal}\n[desktop]\n`);
+
   const noDesktop = path.join(tempRoot, "no-desktop.toml");
   const noDesktopBackup = path.join(tempRoot, "no-desktop-backup.json");
   const noDesktopOriginal = 'notes = """one\n[desktop]\nappearanceTheme = "fake"\nend"""\n';
@@ -180,6 +190,40 @@ args = [
   await assertRejectedWithoutWrites("managed-multiline-literal", "[desktop]\nappearanceDarkCodeThemeId = '''one\ntwo'''\n");
   await assertRejectedWithoutWrites("duplicate-desktop-after-string", `notes = """one\ntwo"""\n${desktop}\n[desktop]\n`, /multiple \[desktop\] tables/);
   await assertRejectedWithoutWrites("duplicate-setting-after-string", `${desktop}notes = """one\ntwo"""\nappearanceTheme = "light"\n`, /duplicate appearanceTheme/);
+
+  // TOML treats these spellings as the same key; appending a canonical line
+  // would leave a duplicate key or a second [desktop] table.
+  const project = '[projects."/Users/me/项目 テーマ"]\ntrust_level = "trusted"\n\n';
+  await assertRejectedWithoutWrites("indented-managed-setting", `${project}[desktop]\n  appearanceTheme = "system"\n`, /non-canonical appearanceTheme/);
+  await assertRejectedWithoutWrites("quoted-managed-setting", '[desktop]\n"appearanceTheme" = "system"\n', /non-canonical appearanceTheme/);
+  await assertRejectedWithoutWrites("literal-quoted-managed-setting", "[desktop]\n'appearanceTheme' = \"system\"\n", /non-canonical appearanceTheme/);
+  await assertRejectedWithoutWrites("indented-multiline-managed-setting", '[desktop]\n  appearanceTheme = [\n  "dark",\n]\n', /non-canonical appearanceTheme/);
+  await assertRejectedWithoutWrites("root-bom-dotted-desktop", '\uFEFFdesktop.appearanceTheme = "system"\n', /desktop table defined by dotted keys or an inline table/);
+  await assertRejectedWithoutWrites("root-dotted-desktop", 'model = "gpt-5"\ndesktop.appearanceTheme = "system"\n', /desktop table defined by dotted keys or an inline table/);
+  await assertRejectedWithoutWrites("root-quoted-dotted-desktop", '"desktop" . appearanceTheme = "system"\n', /desktop table defined by dotted keys or an inline table/);
+  await assertRejectedWithoutWrites("root-inline-desktop", 'desktop = { appearanceTheme = "system" }\n', /desktop table defined by dotted keys or an inline table/);
+  // Left alone when nothing has to be written.
+  await assertRoundTrip("indented-setting-auto", `${project}[desktop]\n  appearanceTheme = "system"\n`, "auto");
+  await assertRoundTrip("indented-unmanaged-key", '[desktop]\n\tappearanceDarkCodeThemeId = "vscode-dark"\nappearanceTheme = "system"\n');
+  await assertRoundTrip("root-dotted-desktop-auto", 'desktop.appearanceTheme = "system"\n', "auto");
+  await assertRoundTrip(
+    "similar-keys-stay-allowed",
+    'desktopName = "x"\nnotes = """\n  appearanceTheme = "fake"\ndesktop.appearanceTheme = "fake"\n"""\n[desktop]\n  appearanceThemeNote = 1\nappearanceTheme = "system"\n\n[other]\n  appearanceTheme = "other"\ndesktop.appearanceTheme = "other"\n',
+  );
+
+  await fs.writeFile(addedConfig, desktop);
+  await runThemeConfig("install", addedConfig, addedBackup, "dark");
+  await fs.writeFile(addedConfig, '[desktop]\n\tappearanceDarkCodeThemeId = "other"\nappearanceTheme = "dark"\n');
+  const indentedConfig = await fs.readFile(addedConfig);
+  const indentedBackup = await fs.readFile(addedBackup);
+  await assert.rejects(runThemeConfig("restore", addedConfig, addedBackup), /non-canonical appearanceDarkCodeThemeId/);
+  assert.deepEqual(await fs.readFile(addedConfig), indentedConfig);
+  assert.deepEqual(await fs.readFile(addedBackup), indentedBackup);
+  await fs.writeFile(addedConfig, 'desktop.appearanceTheme = "light"\n');
+  await assert.rejects(runThemeConfig("restore", addedConfig, addedBackup), /dotted keys or an inline table/);
+  assert.equal(await fs.readFile(addedConfig, "utf8"), 'desktop.appearanceTheme = "light"\n');
+  assert.deepEqual(await fs.readFile(addedBackup), indentedBackup);
+  await fs.rm(addedBackup);
 
   await fs.writeFile(addedConfig, desktop);
   await runThemeConfig("install", addedConfig, addedBackup, "dark");

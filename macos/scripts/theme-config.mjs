@@ -97,10 +97,20 @@ function tomlTableHeaders(content) {
   const lines = content.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   let offset = 0;
   let arrayDepth = 0;
+  let rootDesktopKey = false;
   const state = { quote: null, multiline: false };
 
   for (const line of lines) {
+    const continuedString = state.quote !== null;
     const structure = tomlStructureForLine(line, state).trim();
+    // `desktop.key = …` or `desktop = { … }` before any header already defines
+    // the desktop table, so a [desktop] header must not be appended later.
+    if (
+      !continuedString && arrayDepth === 0 && headers.length === 0
+      && /^\uFEFF?[\t ]*(?:desktop|"desktop"|'desktop')[\t ]*[.=]/.test(line)
+    ) {
+      rootDesktopKey = true;
+    }
     if (arrayDepth === 0 && isTomlTableHeader(structure)) {
       headers.push({
         index: offset,
@@ -125,25 +135,39 @@ function tomlTableHeaders(content) {
   if (arrayDepth !== 0) {
     throw new Error("Refusing to rewrite TOML containing an unterminated array.");
   }
-  return headers;
+  return { headers, rootDesktopKey };
 }
 
 function desktopSection(content) {
-  const headers = tomlTableHeaders(content);
+  const { headers, rootDesktopKey } = tomlTableHeaders(content);
   const desktopHeaders = headers.filter((header) => header.desktop);
   if (desktopHeaders.length > 1) throw new Error("Refusing to rewrite multiple [desktop] tables.");
   const header = desktopHeaders[0];
   if (!header) return null;
   const position = headers.indexOf(header);
   const bodyEnd = headers[position + 1]?.index ?? content.length;
-  return { bodyStart: header.bodyStart, bodyEnd, body: content.slice(header.bodyStart, bodyEnd) };
+  return { bodyStart: header.bodyStart, bodyEnd, body: content.slice(header.bodyStart, bodyEnd), rootDesktopKey };
+}
+
+function addDesktopTable(content) {
+  const updated = `${content.trimEnd()}\n\n[desktop]\n`;
+  return { content: updated, section: desktopSection(updated) };
+}
+
+function assertCanAddDesktopTable(section) {
+  if (section.rootDesktopKey) {
+    throw new Error("Refusing to rewrite a desktop table defined by dotted keys or an inline table.");
+  }
 }
 
 function settingLines(body, key) {
   const token = key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&");
   const assignmentPattern = new RegExp(`^${token}[\\t ]*=`);
+  // Indented or quoted spellings are the same TOML key.
+  const variantPattern = new RegExp(`^[\\t ]*(?:${token}|"${token}"|'${token}')[\\t ]*=`);
   const matches = [];
   const positions = [];
+  let variants = 0;
   const state = { quote: null, multiline: false };
   let arrayDepth = 0;
   let offset = 0;
@@ -153,6 +177,7 @@ function settingLines(body, key) {
     const assignment = structure.indexOf("=");
     const managed = !continuedString && arrayDepth === 0
       && assignmentPattern.test(structure);
+    if (!managed && !continuedString && arrayDepth === 0 && variantPattern.test(line)) variants += 1;
     if (arrayDepth > 0 || assignment >= 0) {
       arrayDepth = updateTomlArrayDepth(arrayDepth > 0 ? structure : structure.slice(assignment + 1), arrayDepth);
     }
@@ -164,7 +189,7 @@ function settingLines(body, key) {
     offset += line.length;
   }
   if (matches.length > 1) throw new Error(`Refusing to rewrite duplicate ${key} settings.`);
-  return { matches, positions };
+  return { matches, positions, variants };
 }
 
 function validateBackup(backup) {
@@ -203,7 +228,10 @@ function validateBackup(backup) {
 }
 
 function replaceSetting(body, key, line) {
-  const { positions } = settingLines(body, key);
+  const { positions, variants } = settingLines(body, key);
+  if (variants && line !== null) {
+    throw new Error(`Refusing to rewrite non-canonical ${key} settings.`);
+  }
   const newline = body.includes("\r\n") ? "\r\n" : "\n";
   const match = positions[0];
   if (match) {
@@ -213,6 +241,16 @@ function replaceSetting(body, key, line) {
   if (line === null) return body;
   const separator = body.length && !body.endsWith("\n") ? newline : "";
   return `${body}${separator}${line}${newline}`;
+}
+
+function desiredAppearanceLine(values) {
+  return appearance === "auto" ? values.appearanceTheme ?? null : `appearanceTheme = "${appearance}"`;
+}
+
+function pinnedDesktopBody(section, line) {
+  const body = replaceSetting(section.body, "appearanceTheme", line);
+  if (body !== section.body) assertCanAddDesktopTable(section);
+  return body;
 }
 
 async function atomicWrite(file, value, modeBits, expectedBytes = null, expectedStat = null) {
@@ -323,10 +361,7 @@ async function main() {
   let section = desktopSection(content);
 
   if (mode === "install") {
-    if (!section) {
-      content = `${content.trimEnd()}\n\n[desktop]\n`;
-      section = desktopSection(content);
-    }
+    if (!section) ({ content, section } = addDesktopTable(content));
     try {
       await fs.access(backupPath);
     } catch {
@@ -335,6 +370,8 @@ async function main() {
         const { matches } = settingLines(section.body, key);
         values[key] = matches[0] ?? null;
       }
+      // Fail before saving a backup when the config cannot be rewritten.
+      pinnedDesktopBody(section, desiredAppearanceLine(values));
       const backup = {
         schemaVersion: 1,
         platform: "darwin",
@@ -351,10 +388,7 @@ async function main() {
     // writes the pre-install line back so the user's own choice returns.
     const backup = JSON.parse(decodeStrictUtf8(await fs.readFile(backupPath), "Theme backup"));
     validateBackup(backup);
-    const desired = appearance === "auto"
-      ? backup.values.appearanceTheme ?? null
-      : `appearanceTheme = "${appearance}"`;
-    const body = replaceSetting(section.body, "appearanceTheme", desired);
+    const body = pinnedDesktopBody(section, desiredAppearanceLine(backup.values));
     if (body !== section.body) {
       const updated = content.slice(0, section.bodyStart) + body + content.slice(section.bodyEnd);
       await assertConfigUnchanged(originalBytes, originalStat);
@@ -383,8 +417,8 @@ async function main() {
       console.log("Restored the saved base-theme keys.");
       return;
     }
-    content = `${content.trimEnd()}\n\n[desktop]\n`;
-    section = desktopSection(content);
+    ({ content, section } = addDesktopTable(content));
+    assertCanAddDesktopTable(section);
   }
   let body = section.body;
   for (const key of settings.keys()) body = replaceSetting(body, key, backup.values[key] ?? null);

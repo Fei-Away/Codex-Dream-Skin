@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 修复 `config.toml` 中 `appearanceTheme` 带缩进或写成带引号的键（如 `"appearanceTheme" = …`），或以 `desktop.appearanceTheme = …` / `desktop = { … }` 定义 desktop 表时，应用固定浅色/深色主题会追加重复键或第二个 `[desktop]` 表、使配置文件无法解析的问题；现在遇到需要改写的情况会直接报错，不写入任何文件。
+
 ## 1.6.0-beta.6 (Pre-release)
 
 - 修复长对话中启用静态皮肤后点击、输入与滚动卡顿的问题：过滤非结构性 DOM 噪声与编辑器输入抖动、按宿主作用域收紧全树样式条件扫描、移除会话区根级交互样式重算，并在未启用自定义外观覆盖时省略空闲交互规则（[#527](https://github.com/Fei-Away/Codex-Dream-Skin/issues/527)，[#529](https://github.com/Fei-Away/Codex-Dream-Skin/pull/529)，感谢 @NIU-2025）。
