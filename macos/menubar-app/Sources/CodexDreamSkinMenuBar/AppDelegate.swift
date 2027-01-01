@@ -42,6 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   private var communityBaselineThemeID = ""
   private var communityStageMessage = ""
   private var refreshTimer: Timer?
+  private var refreshCadence: StatusRefreshCadence?
+  private var pendingRefreshAfterCurrent = false
+  private var pendingRefreshDeep = false
+  private var workspaceObservers: [NSObjectProtocol] = []
+  private var appWindowObservers: [NSObjectProtocol] = []
+  private var stateDirectoryWatchSource: DispatchSourceFileSystemObject?
+  private var themeDirectoryWatchSource: DispatchSourceFileSystemObject?
+  private var lastStateDirectoryStamp: StateDirectoryStamp?
+  private var pendingEventRefreshWorkItem: DispatchWorkItem?
   private var updateCheckTimer: Timer?
   private var appearanceObserver: NSKeyValueObservation?
   private var lastObservedDarkMode: Bool?
@@ -210,14 +219,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     cleanupStalePrivateOperationDirectories()
     migrateLegacySwiftBarIfNeeded()
     installBundledEngineIfNeeded(force: false)
-    refreshStatus()
-    refreshTimer = Timer.scheduledTimer(
-      timeInterval: 10,
-      target: self,
-      selector: #selector(refreshStatusFromTimer),
-      userInfo: nil,
-      repeats: true
-    )
+    installStatusRefreshObservers()
+    refreshStatus(deep: true)
+    updateRefreshCadence()
     UNUserNotificationCenter.current().delegate = self
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
       // Silent either way: an update banner is a courtesy, not something worth
@@ -253,7 +257,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     appearanceToolSession?.end()
     appearanceWorkspace?.end()
     inWindowAppearanceSession?.cancel()
+    pendingEventRefreshWorkItem?.cancel()
+    pendingEventRefreshWorkItem = nil
+    stateDirectoryWatchSource?.cancel()
+    stateDirectoryWatchSource = nil
+    themeDirectoryWatchSource?.cancel()
+    themeDirectoryWatchSource = nil
+    for observer in workspaceObservers {
+      NSWorkspace.shared.notificationCenter.removeObserver(observer)
+    }
+    workspaceObservers.removeAll()
+    for observer in appWindowObservers {
+      NotificationCenter.default.removeObserver(observer)
+    }
+    appWindowObservers.removeAll()
     refreshTimer?.invalidate()
+    refreshTimer = nil
+    refreshCadence = nil
     updateCheckTimer?.invalidate()
     communityHTTP.invalidate()
   }
@@ -619,6 +639,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     libraryWindow?.showWindow(nil)
     libraryWindow?.window?.makeKeyAndOrderFront(nil)
     activateForUserInteraction()
+    updateRefreshCadence()
+    scheduleEventDrivenStatusRefresh(deep: true)
   }
 
   @objc private func focusLibrarySearch() {
@@ -1335,23 +1357,164 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     return String(value.prefix(120))
   }
 
-  @objc private func refreshStatusFromTimer() {
-    refreshStatus()
+  private func installStatusRefreshObservers() {
+    let workspaceCenter = NSWorkspace.shared.notificationCenter
+    let codexNotifications: [NSNotification.Name] = [
+      NSWorkspace.didLaunchApplicationNotification,
+      NSWorkspace.didTerminateApplicationNotification,
+    ]
+    for name in codexNotifications {
+      let observer = workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+        let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        guard app?.bundleIdentifier == "com.openai.codex" else { return }
+        Task { @MainActor [weak self] in
+          self?.scheduleEventDrivenStatusRefresh(deep: true)
+        }
+      }
+      workspaceObservers.append(observer)
+    }
+
+    let appCenter = NotificationCenter.default
+    appWindowObservers.append(
+      appCenter.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        Task { @MainActor [weak self] in
+          self?.updateRefreshCadence()
+          self?.scheduleEventDrivenStatusRefresh(deep: true)
+        }
+      }
+    )
+    appWindowObservers.append(
+      appCenter.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        Task { @MainActor [weak self] in
+          self?.updateRefreshCadence()
+        }
+      }
+    )
+    appWindowObservers.append(
+      appCenter.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+        DispatchQueue.main.async {
+          Task { @MainActor [weak self] in
+            self?.updateRefreshCadence()
+          }
+        }
+      }
+    )
+
+    lastStateDirectoryStamp = StateDirectoryStamp.capture(stateRoot: stateRootURL, fileManager: fileManager)
+    stateDirectoryWatchSource = makeDirectoryWatchSource(for: stateRootURL)
+    let themeDirectoryURL = stateRootURL.appendingPathComponent("theme", isDirectory: true)
+    if fileManager.fileExists(atPath: themeDirectoryURL.path) {
+      themeDirectoryWatchSource = makeDirectoryWatchSource(for: themeDirectoryURL, isThemeDirectory: true)
+    }
   }
 
-  private func refreshStatus() {
-    guard !statusRefreshRunning,
-          let script = installedScript(named: "status-dream-skin-macos.sh") else {
+  private func makeDirectoryWatchSource(for directoryURL: URL, isThemeDirectory: Bool = false) -> DispatchSourceFileSystemObject? {
+    let fd = open(directoryURL.path, O_EVTONLY)
+    guard fd >= 0 else { return nil }
+    let source = DispatchSource.makeFileSystemObjectSource(
+      fileDescriptor: fd,
+      eventMask: [.write, .rename, .extend, .delete, .attrib],
+      queue: .main
+    )
+    source.setEventHandler { [weak self, weak source] in
+      guard let self else { return }
+      if isThemeDirectory, let flags = source?.data, flags.contains(.delete) || flags.contains(.rename) {
+        self.themeDirectoryWatchSource?.cancel()
+        self.themeDirectoryWatchSource = nil
+      }
+      self.handleStateDirectoryChange()
+    }
+    source.setCancelHandler {
+      close(fd)
+    }
+    source.resume()
+    return source
+  }
+
+  private func handleStateDirectoryChange() {
+    if themeDirectoryWatchSource == nil {
+      let themeDirectoryURL = stateRootURL.appendingPathComponent("theme", isDirectory: true)
+      if fileManager.fileExists(atPath: themeDirectoryURL.path) {
+        themeDirectoryWatchSource = makeDirectoryWatchSource(for: themeDirectoryURL, isThemeDirectory: true)
+      }
+    }
+    let nextStamp = StateDirectoryStamp.capture(stateRoot: stateRootURL, fileManager: fileManager)
+    guard nextStamp != lastStateDirectoryStamp else { return }
+    lastStateDirectoryStamp = nextStamp
+    scheduleEventDrivenStatusRefresh(deep: true)
+  }
+
+  private func scheduleEventDrivenStatusRefresh(deep: Bool) {
+    pendingRefreshDeep = pendingRefreshDeep || deep
+    pendingEventRefreshWorkItem?.cancel()
+    let workItem = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      self.pendingEventRefreshWorkItem = nil
+      let runDeep = self.pendingRefreshDeep
+      self.pendingRefreshDeep = false
+      self.refreshStatus(deep: runDeep)
+    }
+    pendingEventRefreshWorkItem = workItem
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: workItem)
+  }
+
+  private func updateRefreshCadence() {
+    let next = StatusRefreshPolicy.cadence(
+      appActive: NSApp.isActive,
+      libraryWindowVisible: libraryWindow?.window?.isVisible == true,
+      appearanceEditorOpen: appearanceTool?.isOpen == true || inWindowAppearanceSession != nil,
+      busy: operationInFlight || engineInstallInFlight || themeRecoveryInFlight || snapshot.busy,
+      codexRunning: snapshot.codexRunning,
+      hasTransientOperation: !snapshot.operation.isEmpty
+    )
+    if refreshCadence == next, refreshTimer?.isValid == true { return }
+    refreshTimer?.invalidate()
+    refreshCadence = next
+    let timer = Timer.scheduledTimer(
+      timeInterval: next.intervalSeconds,
+      target: self,
+      selector: #selector(refreshStatusFromTimer),
+      userInfo: nil,
+      repeats: true
+    )
+    timer.tolerance = next.toleranceSeconds
+    refreshTimer = timer
+  }
+
+  @objc private func refreshStatusFromTimer() {
+    let deep = refreshCadence?.deep ?? true
+    refreshStatus(deep: deep)
+  }
+
+  private func refreshStatus(deep: Bool = true) {
+    if statusRefreshRunning {
+      pendingRefreshAfterCurrent = true
+      pendingRefreshDeep = pendingRefreshDeep || deep
+      return
+    }
+    guard let script = installedScript(named: "status-dream-skin-macos.sh") else {
       return
     }
     statusRefreshRunning = true
-    // Cheap status intentionally reports cdpOk=false; live editing needs the bounded probe.
-    ScriptRunner.run(script: script, arguments: ["--json", "--deep"]) { [weak self] result in
+    let stampBefore = StateDirectoryStamp.capture(stateRoot: stateRootURL, fileManager: fileManager)
+    let arguments = deep ? ["--json", "--deep"] : ["--json"]
+    // Cheap status intentionally reports cdpOk=false; deep probes run when Codex is active or UI is focused.
+    ScriptRunner.run(script: script, arguments: arguments) { [weak self] result in
       guard let self else { return }
       self.statusRefreshRunning = false
+      var discoveredRunningCodexOnShallow = false
+      var stateChangedDuringRefresh = false
       if result.succeeded,
          let parsed = StatusSnapshot(jsonData: Data(result.output.utf8)) {
+        discoveredRunningCodexOnShallow = !deep && parsed.codexRunning
         self.snapshot = parsed
+        let stampAfter = StateDirectoryStamp.capture(stateRoot: self.stateRootURL, fileManager: self.fileManager)
+        if stampAfter == stampBefore {
+          self.lastStateDirectoryStamp = stampBefore
+        } else {
+          // A state file changed while the probe was running; do not mask it with stampAfter.
+          stateChangedDuringRefresh = true
+        }
         self.refreshAppearanceToolConnection()
         self.statusItem.button?.toolTip = "Codex Dream Skin · \(self.copy.statusTitle(session: parsed.session, operation: parsed.operation))"
         self.statusItem.button?.appearsDisabled = parsed.session == "unknown" || parsed.session == "stale"
@@ -1362,6 +1525,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
           self.pendingEngineUpgradeWhenCodexCloses = false
           self.installBundledEngineIfNeeded(force: false)
         }
+      }
+      self.updateRefreshCadence()
+      if self.pendingRefreshAfterCurrent || discoveredRunningCodexOnShallow || stateChangedDuringRefresh {
+        let followUpDeep = self.pendingRefreshDeep || discoveredRunningCodexOnShallow || stateChangedDuringRefresh
+        self.pendingRefreshAfterCurrent = false
+        self.pendingRefreshDeep = false
+        self.refreshStatus(deep: followUpDeep)
       }
     }
   }

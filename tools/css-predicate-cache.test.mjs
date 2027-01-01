@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import test from "node:test";
-import { cssPredicateManifest } from "./css-predicate-cache.mjs";
+import { cssPredicateManifest, validateScopedPredicateHosts } from "./css-predicate-cache.mjs";
 
 test("unique predicates have stable markers without changing source CSS", () => {
   const source = "main:has(*) {} main:not(:has(*)) {} body:has(.home) {}";
@@ -59,17 +59,40 @@ test("leaf query metadata preserves complex chains and descendant relations", ()
 test("malformed or nested predicates fail compilation", () => {
   for (const source of ["a:has(", "a:has() {}", "a:has(.a,) {}", "a:has(>.a, +) {}",
     "a:has([x) {}", "a:has(.a { color:red; }", 'a:has([x="unterminated]) {}',
-    "a:has(:is(.a, :has(.b))) {}", "/* unterminated"]) {
+    "a:has(:is(.a, :has(.b))) {}", "a:has(:scope > .b) {}", "a:has(div:scope > .b) {}",
+    "a:has(:SCOPE > .b) {}", "/* unterminated"]) {
     assert.throws(() => cssPredicateManifest(source), undefined, source);
+  }
+  const [stringScope] = cssPredicateManifest('a:has([data-x=":scope"]) {}');
+  assert.equal(stringScope.selector, ':has([data-x=":scope"])');
+});
+
+test("scoped predicate host guard rejects spaced, commented, or misplaced :has(*) and :has(table)", () => {
+  for (const bad of [
+    ".other:has(*) {}",
+    ".other:has( * ) {}",
+    "[data-app-shell-main-content-top-fade]:not(:has( * )) {}",
+    ".other:has(table) {}",
+    ".other:has( table ) {}",
+    'a { content: "/*"; } .other:has(table) {} b { content: "*/"; }',
+    'a { content: "/*"; } .other:has(*) {} b { content: "*/"; }',
+  ]) {
+    assert.throws(() => validateScopedPredicateHosts(bad), undefined, bad);
   }
 });
 
 test("current expanded platform CSS is supported and executable has predicates are fully replaced", async () => {
-  const css = await fs.readFile(new URL("../macos/assets/dream-skin.css", import.meta.url), "utf8");
-  const manifest = cssPredicateManifest(css);
-  assert.ok(manifest.length > 0);
-  let optimized = css;
-  for (const { selector, replacement } of manifest) optimized = optimized.replaceAll(selector, replacement);
-  assert.deepEqual(cssPredicateManifest(optimized), []);
-  assert.equal(new Set(manifest.map(({ attribute }) => attribute)).size, manifest.length);
+  for (const relative of ["../macos/assets/dream-skin.css", "../windows/assets/dream-skin.css"]) {
+    const css = await fs.readFile(new URL(relative, import.meta.url), "utf8");
+    const manifest = cssPredicateManifest(css);
+    assert.ok(manifest.length > 0, relative);
+    let optimized = css;
+    for (const { selector, replacement } of manifest) optimized = optimized.replaceAll(selector, replacement);
+    assert.deepEqual(cssPredicateManifest(optimized), [], relative);
+    assert.equal(new Set(manifest.map(({ attribute }) => attribute)).size, manifest.length, relative);
+
+    const { starCount, tableCount } = validateScopedPredicateHosts(css);
+    assert.ok(starCount >= 1, `${relative} must retain the #415 top-fade childless guard`);
+    assert.equal(tableCount, 1, `${relative} must keep exactly one bare :has(table) rule`);
+  }
 });

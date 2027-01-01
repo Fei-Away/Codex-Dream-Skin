@@ -245,6 +245,18 @@ html[data-dream-skin="active"] [data-app-shell-surface-backing] {
   background: transparent !important;
 }
 
+/* Codex 26.1218 paints the main-surface backing inside ::before rather than on
+   the host element, creating a darker rounded overlay starting below the menu
+   bar. Clear pseudo paint only; preserve native layout, stacking and input. */
+html[data-dream-skin="active"] [data-app-shell-surface-backing]::before,
+html[data-dream-skin="active"] [data-app-shell-surface-backing]::after {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
 html[data-dream-skin="active"] aside.app-shell-left-panel button,
 html[data-dream-skin="active"] aside.app-shell-left-panel a {
   color: var(--ds-text) !important;
@@ -521,6 +533,24 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   backdrop-filter: blur(10px) saturate(106%) !important;
 }
 
+/* Codex 26.1218 side panels (New tab / browser pane) stack two resolved
+   surface backgrounds on top of the body scrim and paint the search capsule
+   with a hardcoded cool-gray gradient. Clear the duplicate panel fills and
+   bind the new-tab URL capsule to the active theme palette. */
+html[data-dream-skin="active"] [data-app-shell-workspace] [class~="bg-[var(--app-shell-panel-background,var(--color-surface))]"],
+html[data-dream-skin="active"] [data-new-tab-scroll-root="true"] {
+  background: transparent !important;
+}
+
+html[data-dream-skin="active"] [data-new-tab-scroll-root="true"] [class*="capsule-"][data-menu-overlay-surface="true"] {
+  background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, .78)) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-immersive-line) !important;
+  box-shadow:
+    0 8px 22px rgb(var(--ds-bg-rgb) / .18),
+    inset 0 1px rgb(var(--ds-text-rgb) / .10) !important;
+}
+
 html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):not(:has([role="main"])) article {
   border: 1px solid rgb(var(--ds-muted-rgb) / .12);
   background: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .44));
@@ -622,8 +652,40 @@ html[data-dream-skin="active"][data-dream-shell="dark"]
   text-shadow: 0 1px 2px rgb(var(--ds-bg-rgb) / .82) !important;
 }
 
+/* Codex 26.1218 drops the legacy menu-bar class names and keeps the strip
+   transparent directly over the viewport wallpaper. Keep it seamless without
+   a second backdrop and retain readable foreground contrast on enabled items;
+   exclude legacy bar classes so transitional builds never overlap. */
+html[data-dream-skin="active"]
+  [data-app-shell-frame="true"][data-app-shell-application-menu-bar="true"]
+  > div[class~="h-(--app-shell-application-menu-height)"]:not([class~="group/application-menu-top-bar"]):not([class*="_ApplicationMenuTopBar_"]) {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-dream-skin="active"]
+  [data-app-shell-frame="true"][data-app-shell-application-menu-bar="true"]
+  > div[class~="h-(--app-shell-application-menu-height)"]:not([class~="group/application-menu-top-bar"]):not([class*="_ApplicationMenuTopBar_"])
+  :is(button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]), button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]) svg) {
+  color: var(--ds-text) !important;
+}
+
+html[data-dream-skin="active"][data-dream-shell="dark"]
+  [data-app-shell-frame="true"][data-app-shell-application-menu-bar="true"]
+  > div[class~="h-(--app-shell-application-menu-height)"]:not([class~="group/application-menu-top-bar"]):not([class*="_ApplicationMenuTopBar_"])
+  :is(button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]), button:not(:disabled):not([aria-disabled="true"]):not([data-variant="solid"]) svg) {
+  text-shadow: 0 1px 2px rgb(var(--ds-bg-rgb) / .82) !important;
+}
+
 html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]) [role="main"] {
   background: transparent !important;
+  scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent;
+}
+
+html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]) .thread-scroll-container,
+html[data-dream-skin="active"] [data-new-tab-scroll-root="true"] {
   scrollbar-color: rgb(var(--ds-accent-rgb) / .38) transparent;
 }
 
@@ -1539,6 +1601,16 @@ html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-
   background: transparent !important;
 }
 
+/* Codex 26.1218 paints the thread composer bottom fade in ::before/::after on
+   the inert bottom-0 footer wrapper instead of an empty _fade_ child. */
+html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"])
+  main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]) [class*="shiftWithTranscript"].pointer-events-none.bottom-0::before,
+html[data-dream-skin="active"][data-dream-art-wide="true"]:not([data-dream-task-mode="off"])
+  main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]) [class*="shiftWithTranscript"].pointer-events-none.bottom-0::after {
+  background: transparent !important;
+  background-image: none !important;
+}
+
 /* Paint wide wallpaper and its scrim once, in viewport coordinates. Sidebar,
    main and the out-of-main native titlebar reveal this same layer, so resize
    and full-bleed routes cannot restart or double the translucent overlay. */
@@ -1817,6 +1889,7 @@ html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-d
   background: transparent !important;
 }
 
+/* DREAM_SKIN_APPEARANCE_START */
 html[data-dream-skin="active"][data-dream-appearance~="sidebar"] [data-ds-part="sidebar"] {
   --ds-user-surface-alpha: var(--ds-sidebar-alpha);
 }
@@ -1825,17 +1898,21 @@ html[data-dream-skin="active"][data-dream-appearance~="message"] [data-ds-part="
   --ds-upload-panel-alpha: var(--ds-message-alpha);
   --color-background-other-user-message: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha));
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
 html[data-dream-skin="active"][data-dream-appearance~="messageFocused"] [data-ds-part="message"]:is(:hover, :focus-within) {
   --ds-user-surface-alpha: var(--ds-message-focused-alpha);
   --ds-upload-panel-alpha: var(--ds-message-focused-alpha);
   --color-background-other-user-message: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha));
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
 html[data-dream-skin="active"][data-dream-appearance~="composer"] [data-ds-part="composer"] {
   --ds-user-surface-alpha: var(--ds-composer-alpha);
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
 html[data-dream-skin="active"][data-dream-appearance~="composerFocused"] [data-ds-part="composer"]:focus-within {
   --ds-user-surface-alpha: var(--ds-composer-focused-alpha);
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
 html[data-dream-skin="active"][data-dream-appearance~="menu-alpha"]
   :is([role="menu"], [data-ds-part="dialog"], [data-radix-popper-content-wrapper] > [role="listbox"],
     [data-composer-overlay-floating-ui="true"] > :has(> [data-mention-list-scroll-area])) {
@@ -1848,25 +1925,31 @@ html[data-dream-skin="active"][data-dream-appearance~="menu-alpha"]
   html[data-dream-skin="active"]:where([data-dream-appearance~="message"]) [data-ds-part="message"] {
     background: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"]:where([data-dream-appearance~="messageFocused"]) [data-ds-part="message"]:where(:hover, :focus-within) {
     background: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"]:where([data-dream-appearance~="message"])
     :where(.thread-scroll-container [data-response-annotation-conversation][data-response-annotation-target],
       .thread-scroll-container [data-local-conversation-item-target-ids]):not(:where([data-ds-part="message"] *)) {
     background: rgb(var(--ds-panel-rgb) / var(--ds-message-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"]:where([data-dream-appearance~="messageFocused"])
     :where(.thread-scroll-container [data-response-annotation-conversation][data-response-annotation-target],
       .thread-scroll-container [data-local-conversation-item-target-ids]):not(:where([data-ds-part="message"] *)):where(:hover, :focus-within) {
     background: rgb(var(--ds-panel-rgb) / var(--ds-message-focused-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"]:where([data-dream-appearance~="composer"], [data-dream-appearance~="composer-color"]) [data-ds-part="composer"] {
     background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-alpha, var(--ds-upload-panel-alpha))) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"]:where([data-dream-appearance~="composerFocused"]) [data-ds-part="composer"]:where(:focus-within) {
     background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-focused-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"]:where([data-dream-appearance~="menu-alpha"])
     :where([role="menu"], [data-ds-part="dialog"], [data-radix-popper-content-wrapper] > [role="listbox"],
       [data-composer-overlay-floating-ui="true"] > :has(> [data-mention-list-scroll-area]),
@@ -1878,14 +1961,18 @@ html[data-dream-skin="active"][data-dream-appearance~="menu-alpha"]
   }
 }
 html[data-dream-skin="active"]:is([data-dream-appearance~="composer"], [data-dream-appearance~="composer-color"])
-  :is([data-composer-home-utility-bar-position="above"], :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
+  :is([data-codex-composer-root][data-composer-placement="home"] [data-composer-home-utility-bar-position="above"],
+    [data-composer-home-utility-bar-position="above"], :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
   background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-alpha, var(--ds-upload-panel-alpha))) !important;
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
 html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
-  :is([data-codex-composer-root]:focus-within [data-composer-home-utility-bar-position="above"],
-    [role="main"]:has([data-testid="home-icon"]):has([data-ds-part="composer"]:focus-within) :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
+  [data-codex-composer-root]:focus-within [data-composer-home-utility-bar-position="above"],
+html[data-dream-skin="active"][data-dream-appearance~="composerFocused"][data-dream-composer-focused="true"]
+  [role="main"]:has([data-testid="home-icon"]) :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"]) {
   background: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-focused-alpha)) !important;
 }
+/* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
 
 @layer dreamskin-appearance {
   html[data-dream-skin="active"][data-dream-appearance~="text"]
@@ -1921,10 +2008,12 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
   html[data-dream-skin="active"][data-dream-appearance~="composer-color"] [data-ds-part="composer"] {
     background-color: rgb(var(--ds-composer-override-color) / var(--ds-composer-alpha, var(--ds-upload-panel-alpha))) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"][data-dream-appearance~="composer-color"][data-dream-appearance~="composerFocused"]
     [data-ds-part="composer"]:focus-within {
     background-color: rgb(var(--ds-composer-override-color) / var(--ds-composer-focused-alpha)) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"][data-dream-appearance~="composer-blur"]
     :is([data-ds-part="composer"], [data-composer-home-utility-bar-position="above"], :is([class*="_homeUtilityBar_"], [class*="_ComposerHomeUtilityBar_"])) {
     backdrop-filter: none !important;
@@ -1952,10 +2041,12 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     background-repeat: no-repeat !important;
     background-attachment: fixed, fixed, fixed !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"][data-dream-appearance~="wallpaper"][data-dream-appearance~="composer-frost"][data-dream-appearance~="composerFocused"]:not([data-dream-task-mode="off"])
     [data-codex-composer-root][data-composer-placement="thread"] [data-ds-part="composer"]:focus-within {
     --ds-composer-frost-tint: rgb(var(--ds-composer-override-color, var(--ds-panel-rgb)) / var(--ds-composer-focused-alpha));
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"][data-dream-appearance~="wallpaper"][data-dream-appearance~="composer-frost"]:not([data-dream-task-mode="off"])
     [data-codex-composer-root][data-composer-placement="thread"] [data-ds-part="composer"]::before {
     background: inherit;
@@ -1997,6 +2088,7 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     :is(textarea, input, [contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]) {
     caret-color: var(--ds-caret-color) !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_START */
   html[data-dream-skin="active"][data-dream-appearance~="message-clear"]:not([data-dream-appearance~="messageFocused"])
     :is([data-ds-part="message"],
       .thread-scroll-container [data-response-annotation-conversation][data-response-annotation-target],
@@ -2012,6 +2104,7 @@ html[data-dream-skin="active"][data-dream-appearance~="composerFocused"]
     background: transparent !important;
     backdrop-filter: none !important;
   }
+  /* DREAM_SKIN_APPEARANCE_INTERACTIVE_END */
   html[data-dream-skin="active"][data-dream-appearance~="border"]
     :is([data-ds-part="sidebar"], [data-ds-part="main"], [data-ds-part="header"], [data-ds-part="composer"], [data-ds-part="message"], [role="menu"], [data-ds-part="dialog"]) {
     border-color: var(--ds-line) !important;
@@ -2033,3 +2126,4 @@ html[data-dream-skin="active"][data-dream-appearance~="muted"]
   --color-text-secondary: var(--ds-base-muted);
   --color-text-tertiary: var(--ds-base-muted);
 }
+/* DREAM_SKIN_APPEARANCE_END */

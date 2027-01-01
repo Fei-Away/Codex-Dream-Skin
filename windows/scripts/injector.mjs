@@ -45,7 +45,7 @@ const stableTestidLiteral = (testid) => {
   return JSON.stringify(`[data-testid="${testid}"]`);
 };
 const READINESS_EXPRESSION = rendererReadinessExpression(SELECTOR_CONTRACT);
-const SKIN_VERSION = "1.6.0-beta.5";
+const SKIN_VERSION = "1.6.0-beta.6";
 // .github/workflows/ci.yml's version-consistency check greps this file for a
 // literal `const SKIN_VERSION = "...";` line, so the export stays a separate
 // statement rather than an inline `export const`.
@@ -782,13 +782,13 @@ async function probeSession(session) {
   })()`);
 }
 
-async function waitForCodexProbe(session, timeoutMs = 1800) {
+export async function waitForCodexProbe(session, timeoutMs = 1800) {
   const deadline = Date.now() + timeoutMs;
   let probe = null;
   while (Date.now() < deadline) {
     try {
       probe = await probeSession(session);
-      if (probe?.codex) return probe;
+      if (probe?.codex || probe?.excludedPetSurface) return probe;
     } catch {
       // The renderer may be between documents while the early payload waits.
     }
@@ -972,6 +972,17 @@ async function removeEarlyPayload(session, identifier) {
   await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }).catch(() => {});
 }
 
+export async function invalidateEarlyPayload(session, identifier) {
+  if (session && !session.closed) {
+    await session.evaluate(`(() => {
+      window.__CODEX_DREAM_SKIN_EARLY_GENERATION__ = ${JSON.stringify(`disabled:${process.pid}`)};
+      window.__CODEX_DREAM_SKIN_DISABLED__ = true;
+      return true;
+    })()`).catch(() => {});
+  }
+  await removeEarlyPayload(session, identifier);
+}
+
 
 function nextOperationToken() {
   operationSequence += 1;
@@ -1144,6 +1155,7 @@ async function presentOperationUi(session, token, state, message, timeoutMs = 10
 
 async function removeFromSession(session) {
   return session.evaluate(`(() => {
+    window.__CODEX_DREAM_SKIN_EARLY_GENERATION__ = ${JSON.stringify(`disabled:${process.pid}`)};
     window.__CODEX_DREAM_SKIN_DISABLED__ = true;
     const state = window.__CODEX_DREAM_SKIN_STATE__;
     let cleaned = false;
@@ -2028,7 +2040,7 @@ async function runWatch(options) {
             const previousEarlyScript = earlyScripts.get(id);
             if (paused) {
               await removeFromSession(session);
-              await removeEarlyPayload(session, previousEarlyScript);
+              await invalidateEarlyPayload(session, previousEarlyScript);
               earlyScripts.delete(id);
               fallbackTargets.delete(id);
               fallbackListeners.delete(id);
@@ -2060,7 +2072,7 @@ async function runWatch(options) {
             }
           } catch (error) {
             console.error(`[dream-skin] live theme update failed for ${id}: ${error.message}`);
-            await removeEarlyPayload(session, earlyScripts.get(id));
+            await invalidateEarlyPayload(session, earlyScripts.get(id));
             earlyScripts.delete(id);
             fallbackTargets.delete(id);
             fallbackListeners.delete(id);
@@ -2078,7 +2090,7 @@ async function runWatch(options) {
       }
       for (const [id, session] of sessions) {
         if (!activeIds.has(id) || session.closed || reloaded.has(session)) {
-          await removeEarlyPayload(session, earlyScripts.get(id));
+          await invalidateEarlyPayload(session, earlyScripts.get(id));
           earlyScripts.delete(id);
           fallbackTargets.delete(id);
           fallbackListeners.delete(id);
@@ -2108,7 +2120,7 @@ async function runWatch(options) {
               if (!earlyScriptId) throw new Error("CDP did not return an early-script identifier");
               await session.evaluate(earlyPayloadFor(loadedPayload.payload, loadedPayload.fingerprint));
             } catch (error) {
-              await removeEarlyPayload(session, earlyScriptId);
+              await invalidateEarlyPayload(session, earlyScriptId);
               earlyScriptId = null;
               earlyInjectionFallback = true;
               console.error(`[dream-skin] early injection unavailable for ${target.id}: ${error.message}`);
@@ -2116,7 +2128,7 @@ async function runWatch(options) {
           }
           const probe = await waitForCodexProbe(session);
           if (!probe?.codex) {
-            await removeEarlyPayload(session, earlyScriptId);
+            await invalidateEarlyPayload(session, earlyScriptId);
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
               throw new Error("Excluded Pet surface cleanup did not verify");
             }
@@ -2152,7 +2164,7 @@ async function runWatch(options) {
           targetFailures.delete(target.id);
           console.log(`[dream-skin] injected target ${target.id}`);
         } catch (error) {
-          await removeEarlyPayload(session, earlyScriptId);
+          await invalidateEarlyPayload(session, earlyScriptId);
           fallbackTargets.delete(target.id);
           fallbackListeners.delete(target.id);
           session?.close();
@@ -2165,7 +2177,7 @@ async function runWatch(options) {
   } finally {
     identityAnchor.close();
     for (const [id, session] of sessions) {
-      await removeEarlyPayload(session, earlyScripts.get(id));
+      await invalidateEarlyPayload(session, earlyScripts.get(id));
       session.close();
     }
     earlyScripts.clear();
